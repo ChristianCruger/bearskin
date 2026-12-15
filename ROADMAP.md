@@ -148,7 +148,9 @@ for line. The pattern is three rules -- one `Model` passed in, a frozen
 dataclass of handles back, and block order still derived -- and
 `Model.numbers_from` is what scales it, by letting the file that assembles the
 model decide where each submodule's object numbers land. See `README.md`,
-"Open questions".
+"Design decisions".
+
+Still open: how named references should resolve across module boundaries.
 
 ---
 

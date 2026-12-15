@@ -538,51 +538,39 @@ At every level, in increasing order of bluntness:
 * `Record("ANY", [("KEY", value)])` for one record layer 2 does not cover;
 * `block.raw("...")` for verbatim CADINP text.
 
-## Open questions
+## Design decisions
 
-Answers so far to the questions in `concept.md`:
+**Python computes, SOFiSTiK reads numbers.** Geometry that Python knows is
+folded to numbers at build time. Use a plain Python variable for a parameter:
+it is typed, testable and visible in the source. Use `model.store()` only when
+the value must stay editable in the `.dat`, or must reach the results
+database, where `STO#` constants are readable afterwards:
 
-* **Which modules first** — AQUA, SOFIMSHC, SOFILOAD, ASE, DECREATOR, BEAM.
-  These are what the reference model needs.
-* **ID allocation** — per name space, not global. All AQUA materials share one
-  space; sections, points and lines each get their own. See `model.Ids`.
-* **Vendor or read the `.err` files** — read them from the local install at
-  generation time, and **never commit the generated bindings**: they hold
-  SOFiSTiK's command syntax. The generated files record which module build
-  they came from. See *Why the second step*.
+```python
+depth = model.store("d", 0.74, "effective depth")
+design_section(7.0 - depth, "SHEA")     # emits 7.0-#d, SOFiSTiK evaluates it
+```
 
-* **Where the static / runtime boundary sits** — settled by the second model.
-  Geometry that Python knows is folded to numbers at build time.
+**Object numbers are allocated per name space.** All AQUA materials share one
+space; sections, points and lines each get their own. See `model.Ids`.
 
-  `Var` is the narrow exception, and **not** the normal way to parametrise a
-  model: a plain Python variable is better, because it is typed, testable and
-  visible in the source. Reach for `model.store()` only when the value must
-  survive into the `.dat` for someone to edit by hand, or into the results
-  database, where `STO#` constants are readable afterwards:
+**A large model is a Python package, and bearskin writes one deck.** It does
+not reproduce `#include`, because Python already has modules, namespaces and
+dataclasses:
 
-  ```python
-  depth = model.store("d", 0.74, "effective depth")
-  design_section(7.0 - depth, "SHEA")     # emits 7.0-#d, SOFiSTiK evaluates it
-  ```
+* Each module takes the `Model` as its first argument and adds to it.
+* Each module returns a frozen dataclass of handles, not object numbers.
+* Block order stays derived, whichever file declares what.
+* `Model.numbers_from` gives a submodule its own block of object numbers,
+  decided by the file that calls it.
 
-* **How a model split across several `.dat` files should work** — it becomes a
-  Python package, and bearskin writes **one** resolved deck. bearskin does not
-  reproduce `#include`, because Python already has modules, namespaces and
-  dataclasses, which is what the `.dat` split was standing in for.
+See `examples/quad_bridge/` for a worked example.
 
-  Each module takes the `Model` as its first argument and adds to it; each
-  hands back a frozen dataclass of handles rather than object numbers; and
-  block order stays derived, so a module that declares four SOFiSTiK modules
-  at once still produces blocks in canonical order.
-  `Model.numbers_from` gives a submodule its own block of object numbers,
-  decided by the file that calls it. See `examples/quad_bridge/`.
+**The bindings are generated, not shipped.** See
+[Why the second step](#why-the-second-step).
 
-Still open:
-
-* How named references should resolve across module boundaries.
-
-`ROADMAP.md` holds the ideas that are not yet built, with the reasoning behind
-them.
+[`ROADMAP.md`](ROADMAP.md) holds the ideas that are not yet built, with the
+reasoning behind them.
 
 ## Reference material
 

@@ -106,6 +106,9 @@ feels like typing CADINP with extra steps, that's cheap to find out now.
 
 ## Open questions
 
+The questions at the start of the project. `README.md`, "Design decisions",
+and `ROADMAP.md` item 2 hold the answers.
+
 - Which SOFiSTiK modules to target first (AQUA + SOFIMSHC is the likely minimum).
 - Where exactly the static/runtime boundary sits for values.
 - Whether ID allocation is global or per-module, and how named references resolve
