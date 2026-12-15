@@ -1,0 +1,3 @@
+# Reference decks must keep their exact bytes: the tests compare byte for byte.
+*.dat -text
+*.err -text

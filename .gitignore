@@ -1,0 +1,33 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+.venv/
+out.dat
+
+# Layer 2 is generated from a licensed SOFiSTiK installation and is not
+# distributed. Run: python -m bearskin.generate
+/src/bearskin/modules/*
+!/src/bearskin/modules/__init__.py
+
+# SOFiSTiK run artifacts
+*.cdb
+*.lst
+*.prt
+*.plb
+*.erg
+*.error_positions
+
+# SOFiSTiK example decks are not redistributed
+/tests/reference/*.dat
+*.\$d[0-9]
+*.#[0-9]*
+*.###
+
+# Scratch directories
+/scratch/
+
+# Viewer output written to the repository root
+/*.html

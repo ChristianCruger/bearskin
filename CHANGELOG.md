@@ -1,0 +1,46 @@
+# Changelog
+
+All notable changes to bearskin are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions
+follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor
+version may change the layer-3 API.
+
+## [Unreleased]
+
+## [0.1.0]
+
+The first public release.
+
+### Added
+
+- **Layer 1** (`bearskin.emit`, `bearskin.values`): records, blocks and
+  decks of CADINP text, written deterministically with CRLF line ends, and
+  `Deck.source_map()` from each `.dat` line to the Python that wrote it.
+- **Layer 2** (`bearskin.modules`): typed bindings generated from the
+  `.err` files of the local SOFiSTiK installation for AQUA, SOFiMSHC,
+  SOFiMSHA, SOFiLOAD, ASE, CSM, MAXIMA, DECREATOR, BEAM, BEMESS, COLUMN and
+  AQB. The bindings are not distributed; run `python -m bearskin.generate`.
+- **Layer 3** (`bearskin.model`, `bearskin.settings`): `Model`, which
+  derives the whole deck from declarations, with typed handles for every
+  object; beams, slabs, solids, construction stages, buckling, non-linear
+  analysis, superposition and design; sections that vary along an
+  alignment; and curated, documented settings for each module.
+- **Validation** (`bearskin.check`): enum values, units, duplicate and
+  unresolved object numbers, text lengths and unstated gravity, before a
+  run.
+- **Running** (`bearskin.run`, `bearskin.cli`): runs SOFiSTiK and maps each
+  error and warning back to the line of Python that caused it.
+- **Results** (`bearskin.cdb`, `bearskin.printout`, `bearskin.slices`,
+  `bearskin.stacks`): reads the results database through SOFiSTiK's own
+  DLL into pandas frames, reads printed tables, cuts solids with a plane,
+  and integrates stacks of solids into shell forces.
+- **Discovery** (`bearskin.view`, `bearskin.lookup`): a 3D viewer of the
+  structural geometry and loads that redraws on save, a text summary, and
+  a search of the API from the terminal.
+- A tutorial, `docs/tutorial.md`, that takes one small model from a script
+  to a result checked by hand, and a user guide, `docs/guide.md`.
+- Over twenty-five example models. Most rebuild a SOFiSTiK example deck and
+  are compared with it by results.
+
+[Unreleased]: https://github.com/ChristianCruger/bearskin/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/ChristianCruger/bearskin/releases/tag/v0.1.0

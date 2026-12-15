@@ -1,0 +1,2239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{TITLE}} geometry</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500&display=swap">
+<style>
+/* Layout: the model fills the screen; a bar of facts on top, the picked
+   object on a card at the foot, layers and notes as drawers over the view. */
+:root {
+  --paper: #e9eeec;      /* drawing ground, grey with a green bias */
+  --sheet: #f7f9f8;      /* cards and drawers */
+  --ink: #18201d;
+  --muted: #5b6863;
+  --rule: #c9d2ce;
+  --accent: #1f5f8b;     /* structural blue: selection, controls */
+  --support: #c2491d;    /* supports and bedding */
+  --link: #7b8a84;       /* couplings */
+  --load: #1d4ed8;       /* area, point, nodal loads: structural cobalt */
+  --load-fill: rgba(37, 99, 235, 0.16);
+  --load-line: #c2410c;  /* line loads: warm burnt orange */
+  --load-line-fill: rgba(234, 88, 12, 0.16);
+  --load-warm: #c2410c;
+  --load-warm-fill: rgba(234, 88, 12, 0.18);
+  --load-cool: #0369a1;
+  --load-cool-fill: rgba(2, 132, 199, 0.18);
+  --load-grad: #b45309;
+  --load-grad-fill: rgba(217, 119, 6, 0.18);
+  --load-other: #6d28d9;
+  --load-other-fill: rgba(109, 40, 217, 0.14);
+  --load-label-bg: rgba(255, 255, 255, 0.93);
+  --struct-face: #94a3b8;
+  --struct-line: #475569;
+  --soft: #eab08c;       /* the softest spring or bedding, on a ramp in the support hue */
+  --stiff: #7a2406;      /* the stiffest */
+  --fresh: #c2188f;      /* what a construction stage adds */
+  --tendon: #00796b;     /* post-tensioning */
+  --warn: #9a6a00;
+  --font-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-data: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --gap: 12px;
+  --radius: 6px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #121816; --sheet: #1b2320; --ink: #dfe7e3; --muted: #93a29c;
+    --rule: #2f3a36; --accent: #6fb0de; --support: #f07a4a; --link: #6d7b75;
+    --load: #60a5fa; --load-fill: rgba(96, 165, 250, 0.20);
+    --load-line: #fb923c; --load-line-fill: rgba(251, 146, 60, 0.20);
+    --load-warm: #fb923c; --load-warm-fill: rgba(251, 146, 60, 0.22);
+    --load-cool: #38bdf8; --load-cool-fill: rgba(56, 189, 248, 0.22);
+    --load-grad: #fbbf24; --load-grad-fill: rgba(251, 191, 36, 0.22);
+    --load-other: #a78bfa; --load-other-fill: rgba(167, 139, 250, 0.20);
+    --load-label-bg: rgba(20, 27, 24, 0.92);
+    --struct-face: #64748b; --struct-line: #94a3b8;
+    --soft: #6b3622; --stiff: #ffb894;
+    --fresh: #ff6ac8; --tendon: #2dd4bf; --warn: #e0b04a; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #121816; --sheet: #1b2320; --ink: #dfe7e3; --muted: #93a29c;
+  --rule: #2f3a36; --accent: #6fb0de; --support: #f07a4a; --link: #6d7b75;
+  --load: #60a5fa; --load-fill: rgba(96, 165, 250, 0.20);
+  --load-line: #fb923c; --load-line-fill: rgba(251, 146, 60, 0.20);
+  --load-warm: #fb923c; --load-warm-fill: rgba(251, 146, 60, 0.22);
+  --load-cool: #38bdf8; --load-cool-fill: rgba(56, 189, 248, 0.22);
+  --load-grad: #fbbf24; --load-grad-fill: rgba(251, 191, 36, 0.22);
+  --load-other: #a78bfa; --load-other-fill: rgba(167, 139, 250, 0.20);
+  --load-label-bg: rgba(20, 27, 24, 0.92);
+  --struct-face: #64748b; --struct-line: #94a3b8;
+  --soft: #6b3622; --stiff: #ffb894;
+  --fresh: #ff6ac8; --tendon: #2dd4bf; --warn: #e0b04a; color-scheme: dark;
+}
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--paper); color: var(--ink);
+  font: 14px/1.45 var(--font-body);
+  overflow: hidden;
+}
+[hidden] { display: none !important; }
+.app { position: relative; height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
+header {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--gap);
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 16px 8px;
+  border-bottom: 1px solid var(--rule); background: var(--sheet);
+  position: relative; z-index: 2;
+}
+h1 {
+  font: 600 18px/1.1 var(--font-display); letter-spacing: .01em;
+  margin: 0; text-wrap: balance; min-width: 0; overflow-wrap: anywhere;
+}
+.facts {
+  display: flex; flex-wrap: wrap; gap: 4px 10px; min-width: 0;
+  font: 12px/1.3 var(--font-data); color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.facts b { color: var(--ink); font-weight: 500; }
+.tools { display: flex; gap: 6px; margin-left: auto; }
+button {
+  font: 500 12px/1 var(--font-body); letter-spacing: .03em; text-transform: uppercase;
+  color: var(--ink); background: transparent; border: 1px solid var(--rule);
+  border-radius: var(--radius); padding: 8px 10px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+button:hover { border-color: var(--accent); }
+button:focus-visible, input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+button[aria-expanded="true"], button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--sheet); }
+.badge {
+  font: 500 11px/1 var(--font-data); padding: 2px 5px; border-radius: 9px;
+  background: var(--warn); color: var(--sheet);
+}
+#view { position: relative; min-height: 0; min-width: 0; overflow: hidden; }
+#view canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
+#overlay { pointer-events: none; z-index: 1; }
+.drawer {
+  position: absolute; top: 10px; right: 16px; z-index: 3;
+  width: min(320px, calc(100% - 32px)); max-height: calc(100% - 20px); overflow: auto;
+  background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: 12px 14px; box-shadow: 0 6px 24px rgb(0 0 0 / .14);
+}
+.drawer h2 {
+  font: 600 12px/1 var(--font-body); text-transform: uppercase; letter-spacing: .08em;
+  color: var(--muted); margin: 4px 0 8px;
+}
+.drawer h2:not(:first-child) { margin-top: 16px; }
+.layer { display: flex; align-items: center; gap: 8px; padding: 5px 0; cursor: pointer; }
+.layer input { margin: 0; accent-color: var(--accent); width: 16px; height: 16px; }
+.swatch { width: 14px; height: 4px; border-radius: 2px; flex: none; }
+.layer .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.layer .count { font: 12px var(--font-data); color: var(--muted); font-variant-numeric: tabular-nums; }
+.ramp { margin: 4px 0 2px; display: grid; gap: 3px; }
+.ramp .bar { height: 8px; border-radius: 2px; }
+.ramp .ends { display: flex; justify-content: space-between; font: 12px var(--font-data);
+  color: var(--muted); font-variant-numeric: tabular-nums; }
+.notes { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.notes li { overflow-wrap: anywhere; }
+.notes code, .card code { font: 12px/1.4 var(--font-data); }
+.limits { color: var(--muted); }
+.card {
+  position: absolute; left: 16px; right: 16px; z-index: 2;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  max-width: 520px; background: var(--sheet); border: 1px solid var(--rule);
+  border-left: 3px solid var(--accent); border-radius: var(--radius);
+  padding: 10px 12px; display: grid; gap: 4px;
+}
+.card .what { font: 600 16px/1.2 var(--font-display); }
+.card .detail { color: var(--muted); font: 12px/1.4 var(--font-data); overflow-wrap: anywhere; }
+.card .from { font: 12px/1.4 var(--font-data); overflow-wrap: anywhere; }
+.card .from::before { content: "declared at  "; color: var(--muted); }
+.hint { color: var(--muted); font-size: 13px; }
+.loads { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.case-nav { display: inline-flex; align-items: center; gap: 3px; min-width: 0; }
+.icon-btn { padding: 7px 7px; font-size: 10px; line-height: 1; }
+.loads select {
+  font: 13px/1.2 var(--font-body); color: var(--ink); background: var(--sheet);
+  border: 1px solid var(--rule); border-radius: var(--radius); padding: 6px 8px;
+  max-width: min(300px, 60vw); min-width: 0;
+}
+.loads select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.load-opts { display: inline-flex; align-items: center; gap: 6px; }
+.scale-ctl { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; }
+.scale-ctl input[type="range"] { width: 76px; accent-color: var(--accent); margin: 0; cursor: pointer; }
+.scale-val { font: 12px var(--font-data); color: var(--muted); min-width: 34px; font-variant-numeric: tabular-nums; }
+.loads .scale { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font: 12px var(--font-data); color: var(--muted); white-space: nowrap; }
+.lchip { display: inline-flex; align-items: center; gap: 4px; }
+.lline { display: inline-block; width: 16px; border-top: 3px solid; }
+.lswatch { display: inline-block; width: 12px; height: 8px; border-radius: 2px; border: 1.5px solid; vertical-align: middle; }
+#error {
+  position: absolute; inset: 20px 16px auto; z-index: 4; background: var(--sheet);
+  border: 1px solid var(--support); border-radius: var(--radius); padding: 12px 14px;
+}
+#error.problem { border-left-width: 3px; max-height: calc(100% - 40px); overflow: auto; }
+#error h2 { font: 600 15px/1.2 var(--font-display); margin: 0 0 8px; }
+#error pre {
+  font: 12px/1.45 var(--font-data); margin: 0 0 8px; white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.live { font: 12px var(--font-data); color: var(--muted); white-space: nowrap; align-self: center; }
+.live::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+  margin-right: 6px; vertical-align: middle; background: var(--muted); }
+.live[data-state="ok"]::before { background: var(--accent); }
+.live[data-state="failed"]::before { background: var(--support); }
+.live[data-state="failed"] { color: var(--ink); }
+.live[data-state="running"]::before { background: var(--load); }
+button.live { background: none; border: 0; padding: 0 4px; cursor: pointer; text-transform: none; letter-spacing: 0; }
+button.live:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 520px) {
+  h1 { font-size: 16px; }
+  .tools { margin-left: 0; }
+}
+</style>
+</head>
+<body data-live="{{LIVE}}">
+<div class="app">
+  <header>
+    <h1>{{TITLE}}</h1>
+    <div class="facts" id="facts"></div>
+    <div class="loads" id="stages" hidden>
+      <label for="stage" class="hint">Stage</label>
+      <div class="case-nav">
+        <button id="stage-prev" type="button" class="icon-btn" title="Previous construction stage (,)" aria-label="Previous construction stage">&#9664;</button>
+        <select id="stage"></select>
+        <button id="stage-next" type="button" class="icon-btn" title="Next construction stage (.)" aria-label="Next construction stage">&#9654;</button>
+      </div>
+      <span class="scale" id="stage-key" hidden>
+        <span class="lchip"><span class="lswatch" style="border-color:var(--fresh);background:var(--fresh)"></span>enters here</span>
+        <span class="lchip"><span class="lswatch" style="border-color:var(--muted)"></span>not there</span>
+        <span class="scale" id="tendon-key" hidden>
+          <span class="lchip"><span class="lline" style="border-color:var(--fresh)"></span><span style="color:var(--fresh)">&#9654;</span>stressed here</span>
+          <span class="lchip"><span class="lline" style="border-color:var(--tendon)"></span><span style="color:var(--tendon)">&#9654;</span>stressed before</span>
+          <span class="lchip"><span class="lline" style="border-color:var(--tendon);border-top-style:dashed"></span>empty duct</span>
+        </span>
+      </span>
+    </div>
+    <div class="loads" id="loads" hidden>
+      <label for="case" class="hint">Loads</label>
+      <div class="case-nav">
+        <button id="case-prev" type="button" class="icon-btn" title="Previous load case ([)" aria-label="Previous load case">&#9664;</button>
+        <select id="case"></select>
+        <button id="case-next" type="button" class="icon-btn" title="Next load case (])" aria-label="Next load case">&#9654;</button>
+      </div>
+      <div class="load-opts" id="load-opts" hidden>
+        <label class="scale-ctl" title="Scale load diagrams">
+          <span class="hint">Scale</span>
+          <input id="load-scale" type="range" min="0.25" max="3" step="0.05" value="1">
+          <span class="scale-val" id="load-scale-val">&times;1.0</span>
+        </label>
+        <button id="load-labels" type="button" aria-pressed="true" title="Show or hide load value labels">Labels</button>
+      </div>
+      <span class="scale" id="scale" hidden></span>
+    </div>
+    <div class="tools">
+      <span class="live" id="live" role="status" hidden></span>
+      <button class="live" id="run" type="button" title="The SOFiSTiK run: open the notes" hidden></button>
+      <button id="fit" type="button" title="Show the whole model">Fit</button>
+      <button id="sections-button" type="button" aria-pressed="true" title="Show or hide the cross sections" hidden>Sections</button>
+      <button id="layers-button" type="button" aria-expanded="false" aria-controls="layers">Layers</button>
+      <button id="notes-button" type="button" aria-expanded="false" aria-controls="notes">Notes <span class="badge" id="notes-badge" hidden></span></button>
+    </div>
+  </header>
+  <main id="view">
+    <section class="drawer" id="layers" hidden aria-label="Layers"></section>
+    <section class="drawer" id="notes" hidden aria-label="Notes"></section>
+    <div class="card" id="card" aria-live="polite">
+      <div class="hint">Drag to turn, pinch or scroll to zoom. Tap a line, area, element or point to see where the script declares it.</div>
+    </div>
+    <div id="error" hidden></div>
+  </main>
+</div>
+
+<script type="application/json" id="scene">{{SCENE}}</script>
+<script type="importmap">
+{"imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
+
+const $ = (id) => document.getElementById(id);
+
+// -- the model, by number --------------------------------------------------
+// A live page swaps all of this for each new scene, in adopt().
+let S, P, N, lineByNo, centre, size, up, groupColour;
+const groupName = (g) => g == null ? "no group" : (S.groups[g] ? `${g} ${S.groups[g]}` : `group ${g}`);
+const PALETTE = ["#1f77b4", "#2a9d6f", "#8e5bb5", "#b07d12", "#2b8c9e", "#c25b8a",
+                 "#5a7f2b", "#6a6fd1", "#a0522d", "#3f8f5f", "#7d5fa8", "#1d8fb8"];
+
+// Returns true when the way up changed, so the old view no longer fits.
+function adopt(next) {
+  S = next;
+  P = new Map(S.points.map((p) => [p.no, new THREE.Vector3(p.x, p.y, p.z)]));
+  N = new Map(S.nodes.map((n) => [n.no, new THREE.Vector3(n.x, n.y, n.z)]));
+  lineByNo = new Map(S.lines.map((l) => [l.no, l]));
+
+  const all = [...P.values(), ...N.values(),
+    ...[...(S.axes || []), ...(S.ducts || [])].flatMap((a) => a.path.map((p) => new THREE.Vector3(...p)))];
+  const box = new THREE.Box3().setFromPoints(all.length ? all : [new THREE.Vector3()]);
+  centre = box.getCenter(new THREE.Vector3());
+  size = Math.max(box.getSize(new THREE.Vector3()).length(), 1);
+
+  // Up is against gravity. SOFiSTiK takes +Z as down unless SYST says otherwise.
+  const down = S.gravity ? new THREE.Vector3(...S.gravity) : new THREE.Vector3(0, 0, -1);
+  const turned = !up || !up.equals(down.clone().negate());
+  up = down.clone().negate();
+
+  const groupKeys = [...new Set([...S.lines, ...S.areas, ...S.beams, ...S.quads, ...S.bricks]
+    .map((o) => o.group))]
+    .sort((a, b) => (a ?? -1) - (b ?? -1));
+  // Lines that belong to no group, as area boundaries usually do, stay neutral.
+  groupColour = new Map(groupKeys.filter((g) => g != null)
+    .map((g, i) => [g, PALETTE[i % PALETTE.length]]));
+  drawFacts();
+  return turned;
+}
+
+// -- facts in the header ---------------------------------------------------
+const axis = (v) => (v[0] ? "X" : v[1] ? "Y" : "Z");
+const sign = (v) => (v[0] + v[1] + v[2] > 0 ? "+" : "−");
+function drawFacts() {
+  const facts = [
+    [S.points.length, "points"], [S.lines.length, "lines"], [S.areas.length, "areas"],
+    [S.nodes.length, "nodes"], [S.beams.length, "beams"], [S.quads.length, "quads"],
+    [S.bricks.length, "bricks"], [S.springs.length, "springs"], [(S.axes || []).length, "axes"],
+    [(S.tendons || []).length, "tendons"],
+  ].filter(([n]) => n).map(([n, w]) => `<span><b>${n}</b> ${w}</span>`);
+  facts.push(`<span>gravity <b>${S.gravity ? sign(S.gravity) + axis(S.gravity) : "none"}</b></span>`);
+  $("facts").innerHTML = facts.join("");
+}
+
+// -- layers ----------------------------------------------------------------
+// Kept across scenes, so a layer turned off stays off after a save.
+const layers = new Map();   // key -> {label, colour, count, object, visible}
+function layer(key, label, colour, visible = true) {
+  if (!layers.has(key)) {
+    layers.set(key, { key, label, colour, count: 0, object: new THREE.Group(), visible });
+  }
+  const found = layers.get(key);
+  found.label = label;    // a group may be renamed by the script
+  found.colour = colour;  // a theme change rebuilds with new colours
+  return found;
+}
+const colourOf = (g) => groupColour.get(g) ?? css("--muted");
+
+adopt(JSON.parse(document.getElementById("scene").textContent));
+
+// -- three.js --------------------------------------------------------------
+const host = $("view");
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+const overlay = document.createElement("canvas");
+overlay.id = "overlay";
+overlay.setAttribute("aria-hidden", "true");
+host.prepend(overlay);
+host.prepend(renderer.domElement);
+const overlayCtx = overlay.getContext("2d");
+const scene3 = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, 1, 1, 2);
+camera.up.copy(up);   // OrbitControls reads it once, when made
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+function frame() {
+  camera.near = size / 1000;
+  camera.far = size * 50;
+  camera.up.copy(up);
+  camera.updateProjectionMatrix();
+  // Keep the point turned about between the clipping planes.
+  controls.minDistance = camera.near * 2;
+  controls.maxDistance = camera.far / 2;
+}
+frame();
+const lineMaterials = [];
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+function fit() {
+  const a = Math.abs(up.z) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1);
+  const b = new THREE.Vector3().crossVectors(up, a);
+  const dir = a.multiplyScalar(0.9).add(b.multiplyScalar(-1.3)).add(up.clone().multiplyScalar(0.8)).normalize();
+  // Far enough back that the bounding sphere fits the narrower field of view.
+  const vertical = THREE.MathUtils.degToRad(camera.fov) / 2;
+  const horizontal = Math.atan(Math.tan(vertical) * camera.aspect);
+  const distance = (size / 2) / Math.sin(Math.min(vertical, horizontal)) * 1.05;
+  camera.position.copy(centre).addScaledVector(dir, distance);
+  controls.target.copy(centre);
+  controls.update();
+}
+
+// colour is one colour, or one per vertex.
+function fatLines(segments, colour, width, dashed) {
+  const geometry = new LineSegmentsGeometry().setPositions(segments.flatMap((v) => [v.x, v.y, v.z]));
+  const each = Array.isArray(colour);
+  if (each) geometry.setColors(colour.flatMap((c) => [c.r, c.g, c.b]));
+  const material = new LineMaterial({
+    color: each ? 0xffffff : colour, vertexColors: each, linewidth: width, dashed: !!dashed,
+    dashSize: size / 120, gapSize: size / 160, transparent: !!dashed, opacity: dashed ? 0.9 : 1,
+  });
+  lineMaterials.push(material);
+  const object = new LineSegments2(geometry, material);
+  if (dashed) object.computeLineDistances();
+  return object;
+}
+
+// A stiffness on a log scale, from the softest to the stiffest of its kind.
+// With one value, or none, there is nothing to spread: the stiff end.
+function ramp(values) {
+  const known = values.filter((v) => v > 0);
+  const lo = Math.log10(Math.min(...known)), hi = Math.log10(Math.max(...known));
+  const soft = new THREE.Color(css("--soft")), stiff = new THREE.Color(css("--stiff"));
+  const colour = (v) => !(v > 0) ? new THREE.Color(css("--muted"))
+    : soft.clone().lerp(stiff, hi > lo ? (Math.log10(v) - lo) / (hi - lo) : 1);
+  return { colour, known: known.length, lo: 10 ** lo, hi: 10 ** hi };
+}
+const legends = [];   // [title, unit, ramp], drawn under the layers
+
+// Polygons as one mesh, with the edges as thin lines. owner[t] is the polygon
+// that triangle t belongs to, for the card.
+function faces(polygons, colour, opacity, edgeColour, edgeOpacity = 0.55) {
+  const positions = [], owner = [], edges = new Map();
+  polygons.forEach(([corners, index]) => {
+    const pts = corners.map((no) => N.get(no));
+    for (let i = 1; i + 1 < pts.length; i++) {
+      positions.push(pts[0], pts[i], pts[i + 1]);
+      owner.push(index);
+    }
+    corners.forEach((a, i) => {
+      const b = corners[(i + 1) % corners.length];
+      edges.set(a < b ? `${a} ${b}` : `${b} ${a}`, [N.get(a), N.get(b)]);
+    });
+  });
+  const geom = new THREE.BufferGeometry().setFromPoints(positions);
+  geom.computeVertexNormals();
+  const mesh = new THREE.Mesh(geom,
+    new THREE.MeshLambertMaterial({ color: colour, transparent: true, opacity,
+      side: THREE.DoubleSide, depthWrite: false }));
+  const outline = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([...edges.values()].flat()),
+    new THREE.LineBasicMaterial({ color: edgeColour || colour, transparent: true, opacity: edgeOpacity }));
+  outline.raycast = () => {};  // a tap finds the face, not the edge in front of it
+  mesh.add(outline);
+  return { mesh, owner };
+}
+
+// The faces of a hexahedron: the base, the top, then the four sides.
+const BRICK_FACES = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+
+// -- construction stages ---------------------------------------------------
+// Python works out what is active when; -1 is the whole model, no stage.
+let currentStage = -1;
+const stageNow = () => (S.stages || [])[currentStage];
+// "on", "new" at the stage shown, or "off": not built yet, or taken away.
+// What belongs to no group has no life of its own, and stays on.
+function stateOf(g) {
+  const stage = stageNow();
+  if (!stage || g == null) return "on";
+  return stage.enters.includes(g) ? "new" : stage.groups.includes(g) ? "on" : "off";
+}
+
+// A tendon is "new" in the stage that stresses it, "open" until it is grouted
+// and "on" after; "off" is not stressed yet, or taken out. A duct whose
+// concrete is not all there is "off" too.
+function tendonState(t) {
+  const stage = stageNow();
+  if (!stage) return "on";
+  return stage.stresses.includes(t.no) ? "new" : !stage.tendons.includes(t.no) ? "off"
+    : stage.grouted.includes(t.no) ? "on" : "open";
+}
+const ductState = (d) => !stageNow() || stageNow().ducts.includes(d.no) ? "on" : "off";
+const tendonName = (t) => `${t.no}${t.title ? ` (${t.title})` : ""}`;
+const jacksOf = (t) => t.jacks.length ? `from the ${t.jacks.join(", then the ")}` : "";
+
+// Every pickable thing carries a describe(index) that fills the card.
+const pickable = [];
+
+function build() {
+  for (const l of layers.values()) {
+    // three.js frees what the GPU holds only when told to, and a step through
+    // the stages builds the scene again each time.
+    l.object.traverse((o) => {
+      o.geometry?.dispose();
+      for (const m of [o.material].flat()) m?.dispose();
+      if (o.isInstancedMesh) o.dispose();
+    });
+    l.object.clear();
+    l.count = 0;
+  }
+  scene3.clear();
+  pickable.length = 0;
+  lineMaterials.length = 0;
+  scene3.background = new THREE.Color(css("--paper"));
+  // Soft directional + hemisphere light gives 3D slabs, walls and bricks clear form.
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x7c8a96, 1.15);
+  hemi.position.copy(up);
+  scene3.add(hemi);
+  const sun = new THREE.DirectionalLight(0xffffff, 0.55);
+  sun.position.copy(up).multiplyScalar(1.2).add(new THREE.Vector3(0.7, -0.9, 0.4));
+  scene3.add(sun);
+
+  const support = css("--support"), link = css("--link"), ink = css("--ink");
+  // When a load case is shown, mute the structure to clean architectural slate so
+  // the load surfaces, ribbons and labels read clearly over it.
+  const loadFocus = focused();
+  const fresh = css("--fresh"), ghost = css("--muted");
+  const tone = (state, c) => state === "new" ? fresh : state === "off" ? ghost : c;
+  const faceTone = (c, state) => tone(state, loadFocus ? css("--struct-face") : c);
+  const lineTone = (c, state) => tone(state, loadFocus ? css("--struct-line") : c);
+  const faceOpacity = (o, state) => state === "new" ? Math.max(o, 0.45) : state === "off" ? 0.03 : o;
+  // What is not there at this stage is a faint outline that a tap goes through.
+  const place = (L, object, state) => {
+    if (state === "off" && object.isLineSegments2) {
+      object.material.transparent = true;
+      object.material.opacity = 0.3;
+      object.material.linewidth = 1;
+    }
+    if (state !== "off") pickable.push(object);
+    L.object.add(object);
+  };
+
+  // A point with elements on it is there once one of them is. A line of no
+  // group, as area boundaries are, is there with both its points.
+  const pointOn = new Map(), nodeOn = new Map();
+  const touch = (map, g, numbers) => {
+    const on = stateOf(g) !== "off";
+    for (const no of numbers) map.set(no, map.get(no) || on);
+  };
+  for (const l of S.lines) if (l.group != null || l.section != null) touch(pointOn, l.group, [l.a, l.b]);
+  for (const a of S.areas) touch(pointOn, a.group, a.loops.flat());
+  for (const e of [...S.beams, ...S.springs]) touch(nodeOn, e.group, [e.a, e.b]);
+  for (const e of [...S.quads, ...S.bricks]) touch(nodeOn, e.group, e.nodes);
+  const there = (map, no) => map.get(no) ?? true;
+  const lineState = (l) => l.group != null ? stateOf(l.group)
+    : there(pointOn, l.a) && there(pointOn, l.b) ? "on" : "off";
+
+  // Bedding, of areas and of quads alike: [triangle corners, describe, stiffness].
+  const beds = [];
+  const bedText = (bedding) => Object.entries(bedding).map(([k, v]) => `${k} ${v}`).join(" ");
+
+  // Areas: each loop triangulated in its own plane.
+  for (const area of S.areas) {
+    const L = layer(`g:${area.group}`, groupName(area.group), colourOf(area.group));
+    const state = stateOf(area.group);
+    L.count++;
+    for (const loop of area.loops) {
+      const pts = loop.map((no) => P.get(no)).filter(Boolean);
+      if (pts.length < 3) continue;
+      const n = new THREE.Vector3();
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], b = pts[(i + 1) % pts.length];
+        n.x += (a.y - b.y) * (a.z + b.z); n.y += (a.z - b.z) * (a.x + b.x); n.z += (a.x - b.x) * (a.y + b.y);
+      }
+      n.normalize();
+      const u = pts[1].clone().sub(pts[0]).normalize();
+      const v = new THREE.Vector3().crossVectors(n, u);
+      const flat = pts.map((p) => new THREE.Vector2(p.clone().sub(pts[0]).dot(u), p.clone().sub(pts[0]).dot(v)));
+      const corners = THREE.ShapeUtils.triangulateShape(flat, []).flat().map((i) => pts[i]);
+      const geom = new THREE.BufferGeometry().setFromPoints(corners);
+      geom.computeVertexNormals();
+      const mesh = new THREE.Mesh(geom, new THREE.MeshLambertMaterial({
+        color: faceTone(L.colour, state), transparent: true, opacity: faceOpacity(loadFocus ? 0.36 : 0.24, state),
+        side: THREE.DoubleSide, depthWrite: false,
+      }));
+      mesh.userData.describe = () => ({
+        what: `Area ${area.no}`,
+        detail: [groupName(area.group), area.thickness && `T ${area.thickness}`,
+                 area.bedded && `bedded (SARS)${area.bedding ? ": " + bedText(area.bedding) : ""}`,
+                 `boundary points ${loop.join(" ")}`],
+        source: area.source,
+      });
+      place(L, mesh, state);
+      if (area.bedded && stateOf(area.bedding_group ?? area.group) !== "off") beds.push([corners, () => ({
+        what: `Bedding under area ${area.no}`,
+        detail: [area.bedding ? bedText(area.bedding) : "no constants written", "from SARS"],
+        source: area.source,
+      }), area.bedding ? Number(area.bedding.CA) : null]);
+    }
+  }
+
+  // Plane elements, one mesh per group.
+  legends.length = 0;
+  const quadsByGroup = new Map();
+  for (const quad of S.quads) {
+    if (!quad.nodes.every((no) => N.get(no))) continue;
+    if (!quadsByGroup.has(quad.group)) quadsByGroup.set(quad.group, []);
+    quadsByGroup.get(quad.group).push(quad);
+  }
+  for (const [g, quads] of quadsByGroup) {
+    const L = layer(`g:${g}`, groupName(g), colourOf(g));
+    L.count += quads.length;
+    const state = stateOf(g);
+    const { mesh, owner } = faces(quads.map((q, i) => [q.nodes, i]),
+      faceTone(L.colour, state), faceOpacity(loadFocus ? 0.55 : 0.32, state),
+      lineTone(L.colour, state), state === "off" ? 0.15 : 0.55);
+    mesh.userData.describe = (t) => {
+      const q = quads[owner[t]];
+      return {
+        what: `Quad ${q.no}`,
+        detail: [groupName(q.group), `nodes ${q.nodes.join(" ")}`, q.material != null && `material ${q.material}`,
+                 q.thickness && `T ${q.thickness}`, q.bedding && `bedded: ${bedText(q.bedding)}`],
+        source: q.source,
+      };
+    };
+    place(L, mesh, state);
+  }
+  for (const q of S.quads) {
+    if (!q.bedding || stateOf(q.group) === "off" || !q.nodes.every((no) => N.get(no))) continue;
+    const pts = q.nodes.map((no) => N.get(no));
+    const corners = [];
+    for (let i = 1; i + 1 < pts.length; i++) corners.push(pts[0], pts[i], pts[i + 1]);
+    beds.push([corners, () => ({
+      what: `Bedding under quad ${q.no}`,
+      detail: [bedText(q.bedding), q.material != null && `from AQUA BMAT of material ${q.material}`],
+      source: q.source,
+    }), Number(q.bedding.C)]);
+  }
+
+  // Bedding: each bedded area or quad again, a little way along gravity,
+  // coloured by its normal stiffness -- SARS CA or BMAT C, both kN/m³.
+  // One mesh per value.
+  if (beds.length) {
+    const B = layer("bedding", "Bedding", css("--stiff"));
+    B.count = beds.length;
+    const scale = ramp(beds.map(([, , c]) => c));
+    if (scale.known) legends.push(["Bedding, normal", "kN/m³", scale]);
+    const byValue = new Map();
+    for (const bed of beds) {
+      const key = String(bed[2]);
+      if (!byValue.has(key)) byValue.set(key, []);
+      byValue.get(key).push(bed);
+    }
+    for (const group of byValue.values()) {
+      const owner = group.flatMap(([corners], i) => corners.filter((_, k) => k % 3 === 0).map(() => i));
+      const mesh = new THREE.Mesh(new THREE.BufferGeometry().setFromPoints(group.flatMap(([corners]) => corners)),
+        new THREE.MeshBasicMaterial({ color: scale.colour(group[0][2]), transparent: true, opacity: 0.5,
+          side: THREE.DoubleSide, depthWrite: false }));
+      mesh.position.copy(up).multiplyScalar(-size / 150);
+      mesh.userData.describe = (t) => group[owner[t]][1]();
+      pickable.push(mesh);
+      B.object.add(mesh);
+    }
+  }
+
+  // Solid elements: only the faces no other brick of the same group shares,
+  // so a block reads as its outside and a tap lands on the brick at the surface.
+  const bricksByGroup = new Map();
+  for (const brick of S.bricks) {
+    if (!brick.nodes.every((no) => N.get(no))) continue;
+    if (!bricksByGroup.has(brick.group)) bricksByGroup.set(brick.group, []);
+    bricksByGroup.get(brick.group).push(brick);
+  }
+  for (const [g, bricks] of bricksByGroup) {
+    const L = layer(`g:${g}`, groupName(g), colourOf(g));
+    L.count += bricks.length;
+    const shared = new Map();
+    bricks.forEach((brick, i) => {
+      for (const face of BRICK_FACES) {
+        const corners = [...new Set(face.map((k) => brick.nodes[k]))];
+        if (corners.length < 3) continue;  // a corner collapsed: no face
+        const key = [...corners].sort((a, b) => a - b).join(" ");
+        shared.set(key, shared.has(key) ? null : [corners, i]);
+      }
+    });
+    const state = stateOf(g);
+    const { mesh, owner } = faces([...shared.values()].filter(Boolean),
+      faceTone(L.colour, state), faceOpacity(loadFocus ? 0.55 : 0.35, state),
+      lineTone(L.colour, state), state === "off" ? 0.15 : 0.55);
+    mesh.userData.describe = (t) => {
+      const b = bricks[owner[t]];
+      return {
+        what: `Brick ${b.no}`,
+        detail: [groupName(b.group), `nodes ${b.nodes.join(" ")}`, b.material != null && `material ${b.material}`],
+        source: b.source,
+      };
+    };
+    place(L, mesh, state);
+  }
+
+  // Structural lines, one fat line set per group and state.
+  const byGroup = new Map();
+  for (const line of S.lines) {
+    const a = P.get(line.a), b = P.get(line.b);
+    if (!a || !b) continue;
+    const state = lineState(line), key = `${line.group}|${state}`;
+    if (!byGroup.has(key)) byGroup.set(key, [line.group, state, []]);
+    byGroup.get(key)[2].push(line);
+  }
+  for (const [g, state, lines] of byGroup.values()) {
+    const L = layer(`g:${g}`, groupName(g), colourOf(g));
+    L.count += lines.length;
+    // A line on an axis follows it: Python sends the curve as a path.
+    const segments = [], owner = [];
+    lines.forEach((l, index) => {
+      const path = l.path ? l.path.map((p) => new THREE.Vector3(...p)) : [P.get(l.a), P.get(l.b)];
+      for (let k = 0; k + 1 < path.length; k++) { segments.push(path[k], path[k + 1]); owner.push(index); }
+    });
+    const object = fatLines(segments, lineTone(L.colour, state), loadFocus ? 1.8 : 2.5);
+    object.userData.describe = (i) => {
+      const l = lines[owner[i]];
+      return {
+        what: `Line ${l.no}`,
+        detail: [groupName(l.group), `points ${l.a} → ${l.b}`, l.section != null && `section ${l.section}`,
+                 l.path && "follows its axis", l.fix && `support ${l.fix}`, l.bedded && "bedded (SLNS)"],
+        source: l.source,
+      };
+    };
+    place(L, object, state);
+  }
+
+  // Cross sections of lines and beams: a ring at every station Python worked
+  // out, the corners joined along the beam, and a thin skin between them. One
+  // set of objects for each group and state, for the sake of big models.
+  const solids = new Map();
+  const now = stageNow();
+  let drawnSections = 0;
+  for (const [member, kind] of [...S.lines.map((l) => [l, "line"]), ...S.beams.map((e) => [e, "beam"])]) {
+    const o = member.outline;
+    const state = kind === "line" ? lineState(member) : stateOf(member.group);
+    if (!o || state === "off") continue;
+    drawnSections++;
+    for (const part of [o, ...o.later]) {
+      if (now && part.stage > now.no) continue;  // not cast yet
+      const fresh = now && part.stage > 1 && part.stage === now.no ? "new" : state;
+      const key = `${member.group}|${fresh}`;
+      if (!solids.has(key)) solids.set(key, { group: member.group, state: fresh, rings: [], owner: [], along: [], skin: [] });
+      const set = solids.get(key);
+      const v = (p) => new THREE.Vector3(...p);
+      const cut = o.stations.map((_, i) => [part.outer[i], ...part.holes[i]].map((ring) => ring.map(v)));
+      cut.forEach((here, i) => {
+        here.forEach((ring, r) => ring.forEach((p, k) => {
+          const q = ring[(k + 1) % ring.length];
+          set.rings.push(p, q);
+          set.owner.push([member, kind, part, i]);
+          if (i + 1 === cut.length) return;
+          const next = cut[i + 1][r];
+          if (!next || next.length !== ring.length) return;
+          const p2 = next[k], q2 = next[(k + 1) % ring.length];
+          set.along.push(p, p2);
+          set.skin.push(p, q, q2, p, q2, p2);
+        }));
+      });
+    }
+  }
+  const X = layer("sections", "Cross sections", css("--accent"));
+  X.count = drawnSections;
+  $("sections-button").hidden = !drawnSections;
+  for (const set of solids.values()) {
+    const colour = lineTone(colourOf(set.group), set.state);
+    const object = fatLines(set.rings, colour, 1.2);
+    object.userData.describe = (j) => {
+      const [member, kind, part, i] = set.owner[j], o = member.outline;
+      return {
+        what: `Section ${o.section} at ${member.path ? "station" : "x ="} ${o.stations[i]}${member.path ? "" : " m"}`,
+        detail: [`A = ${part.areas[i]} m²`, `on ${kind} ${member.no}`,
+                 o.later.length > 0 && `part there from CS ${part.stage}`,
+                 o.varies ? "varies along the axis" : "the same all along"],
+        source: member.source,
+      };
+    };
+    pickable.push(object);
+    X.object.add(object);
+    const lengthwise = fatLines(set.along, colour, 0.6);
+    lengthwise.raycast = () => {};
+    X.object.add(lengthwise);
+    const geometry = new THREE.BufferGeometry().setFromPoints(set.skin);
+    geometry.computeVertexNormals();
+    const skin = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({
+      color: faceTone(colourOf(set.group), set.state), transparent: true,
+      opacity: faceOpacity(loadFocus ? 0.1 : 0.2, set.state), side: THREE.DoubleSide, depthWrite: false }));
+    skin.raycast = () => {};  // a tap reaches the beam inside
+    X.object.add(skin);
+  }
+
+  // Geometric axes: dashed, with a diamond at each placement.
+  if (S.axes && S.axes.length) {
+    const A = layer("axes", "Axes", css("--accent"));
+    A.count = S.axes.length;
+    S.axes.forEach((axis) => {
+      const path = axis.path.map((p) => new THREE.Vector3(...p));
+      const segments = [];
+      for (let k = 0; k + 1 < path.length; k++) segments.push(path[k], path[k + 1]);
+      const object = fatLines(segments, css("--accent"), 1.5, true);
+      object.userData.describe = () => ({
+        what: `Axis ${axis.name}${axis.title ? " · " + axis.title : ""}`,
+        detail: [`stations ${axis.start} to ${axis.end}`,
+                 axis.placements.length && `placements ${axis.placements.map((p) => `${p.name} at ${p.station}`).join(", ")}`],
+        source: axis.source,
+      });
+      pickable.push(object);
+      A.object.add(object);
+      const diamond = new THREE.OctahedronGeometry(size / 110);
+      const material = new THREE.MeshBasicMaterial({ color: css("--accent") });
+      for (const placement of axis.placements) {
+        const mesh = new THREE.Mesh(diamond, material);
+        mesh.position.set(...placement.at);
+        mesh.userData.describe = () => ({
+          what: `Placement ${placement.name}`,
+          detail: [`axis ${axis.name}, station ${placement.station}`],
+          source: axis.source,
+        });
+        pickable.push(mesh);
+        A.object.add(mesh);
+      }
+    });
+  }
+
+  // Tendons, and the ducts no tendon is stressed in yet. A cone points out of
+  // each end that is stressed, and a plate closes an end that is not.
+  const ducts = S.ducts || [], tendons = S.tendons || [];
+  if (ducts.length) {
+    const colour = css("--tendon");
+    const T = layer("tendons", "Tendons and ducts", colour);
+    T.count = tendons.length || ducts.length;
+    const vectors = (path) => path.map((p) => new THREE.Vector3(...p));
+    const pieces = (pts) => pts.slice(1).flatMap((p, i) => [pts[i], p]);
+    const pathOf = new Map(ducts.map((d) => [d.no, vectors(d.path)]));
+    for (const d of ducts) {
+      const inside = tendons.filter((t) => t.duct === d.no);
+      if (inside.some((t) => !t.path && tendonState(t) !== "off")) continue;
+      const state = ductState(d);
+      const object = fatLines(pieces(pathOf.get(d.no)), tone(state, colour), 1.8, true);
+      object.userData.describe = () => ({
+        what: `Duct ${d.no}${d.title ? " \u00b7 " + d.title : ""}`,
+        detail: [inside.some((t) => tendonState(t) !== "off") ? "a tendon is stressed in part of it" : "no tendon stressed in it",
+                 ...inside.map((t) => `tendon ${tendonName(t)} is stressed at CS ${t.installed}`
+                   + (t.removed == null ? "" : ` and removed at CS ${t.removed}`))],
+        source: d.source,
+      });
+      place(T, object, state);
+    }
+    const jack = new THREE.ConeGeometry(size / 180, size / 55, 16).translate(0, size / 110, 0);
+    const plate = new THREE.CylinderGeometry(size / 240, size / 240, size / 600, 16);
+    for (const t of tendons) {
+      const state = tendonState(t);
+      if (state === "off") continue;
+      const pts = t.path ? vectors(t.path) : pathOf.get(t.duct);
+      const paint = tone(state, colour);
+      const describe = () => ({
+        what: `Tendon ${t.no}${t.title ? " \u00b7 " + t.title : ""}`,
+        detail: [`duct ${t.duct}`, t.count > 1 && `${t.count} tendons side by side`,
+                 ["stressed", jacksOf(t), `at CS ${t.installed}`].filter(Boolean).join(" "),
+                 t.grouted == null ? "not grouted" : `grouted from CS ${t.grouted}`,
+                 t.removed != null && `removed at CS ${t.removed}`,
+                 t.case != null && `prestress in LC ${t.case}`],
+        source: t.source,
+      });
+      const object = fatLines(pieces(pts), paint, state === "new" ? 5 : state === "open" ? 3 : 4);
+      object.userData.describe = describe;
+      place(T, object, state);
+      const last = pts.length - 1;
+      if (t.jacks.length) for (const [end, at, inner] of [["start", pts[0], pts[1]], ["end", pts[last], pts[last - 1]]]) {
+        const mesh = new THREE.Mesh(t.jacks.includes(end) ? jack : plate, new THREE.MeshBasicMaterial({ color: paint }));
+        mesh.position.copy(at);
+        mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), at.clone().sub(inner).normalize());
+        if (state === "new") mesh.scale.setScalar(1.5);
+        mesh.userData.describe = describe;
+        place(T, mesh, state);
+      }
+    }
+  }
+
+  // Beam elements.
+  const beamsByGroup = new Map();
+  for (const beam of S.beams) {
+    if (!N.get(beam.a) || !N.get(beam.b)) continue;
+    if (!beamsByGroup.has(beam.group)) beamsByGroup.set(beam.group, []);
+    beamsByGroup.get(beam.group).push(beam);
+  }
+  for (const [g, beams] of beamsByGroup) {
+    const L = layer(`g:${g}`, groupName(g), colourOf(g));
+    L.count += beams.length;
+    const state = stateOf(g);
+    const object = fatLines(beams.flatMap((e) => [N.get(e.a), N.get(e.b)]), lineTone(L.colour, state), loadFocus ? 2.2 : 3);
+    object.userData.describe = (i) => ({
+      what: `Beam ${beams[i].no}`,
+      detail: [groupName(beams[i].group), `nodes ${beams[i].a} → ${beams[i].b}`,
+               beams[i].section != null && `section ${beams[i].section}`],
+      source: beams[i].source,
+    });
+    place(L, object, state);
+  }
+
+  // Points and nodes.
+  const dot = size / 300;
+  for (const [key, label, list, map, kind] of [
+    ["points", "Structural points", S.points.filter((p) => there(pointOn, p.no)), P, "Point"],
+    ["nodes", "Nodes", S.nodes.filter((n) => there(nodeOn, n.no)), N, "Node"]]) {
+    if (!list.length) continue;
+    // A solid mesh has a node inside every brick, and the dots hide the bricks.
+    const L = layer(key, label, ink, !(kind === "Node" && list.length > 500 && (S.quads.length || S.bricks.length)));
+    L.count = list.length;
+    const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(dot, 10, 8),
+      new THREE.MeshBasicMaterial({ color: ink }), list.length);
+    const m = new THREE.Matrix4();
+    list.forEach((p, i) => mesh.setMatrixAt(i, m.makeTranslation(p.x, p.y, p.z)));
+    mesh.userData.describe = (i) => ({
+      what: `${kind} ${list[i].no}`,
+      detail: [`x ${list[i].x}  y ${list[i].y}  z ${list[i].z}`, list[i].fix && `support ${list[i].fix}`],
+      source: list[i].source,
+    });
+    pickable.push(mesh);
+    L.object.add(mesh);
+  }
+
+  // Supports: a cone under every fixed point, the support colour along every
+  // fixed or bedded line.
+  const S_ = layer("supports", "Supports", support);
+  const cone = new THREE.ConeGeometry(size / 90, size / 45, 16);
+  cone.translate(0, -size / 90, 0);
+  const coneMaterial = new THREE.MeshBasicMaterial({ color: support });
+  const toDown = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
+  let supports = 0;
+  for (const [list, map, on] of [[S.points, P, pointOn], [S.nodes, N, nodeOn]]) {
+    for (const p of list) {
+      if (!p.fix || !there(on, p.no)) continue;
+      const c = new THREE.Mesh(cone, coneMaterial);
+      c.quaternion.copy(toDown);
+      c.position.copy(map.get(p.no));
+      S_.object.add(c);
+      supports++;
+    }
+  }
+  const heldState = (l) => l.fix || l.bedding_group == null ? lineState(l) : stateOf(l.bedding_group);
+  const held = S.lines.filter((l) => (l.fix || l.bedded) && P.get(l.a) && P.get(l.b) && heldState(l) !== "off");
+  if (held.length) {
+    S_.object.add(fatLines(held.flatMap((l) => [P.get(l.a), P.get(l.b)]), support, 5));
+    supports += held.length;
+  }
+  supports += S.areas.filter((a) => a.bedded && stateOf(a.bedding_group ?? a.group) !== "off").length;
+  S_.count = supports;
+
+  // Springs: a zigzag along the spring's axis, coloured by its axial stiffness
+  // CP on a log scale. A spring to ground has a bar at its far end; one between
+  // two nodes runs from one to the other.
+  if (S.springs.length) {
+    const K = layer("springs", "Springs", css("--stiff"));
+    const stiffness = ramp(S.springs.map((s) => s.axial));
+    const segments = [], colours = [], owner = [];
+    const glyph = size / 25;
+    S.springs.forEach((s, index) => {
+      const a = N.get(s.a), b = s.b != null ? N.get(s.b) : null;
+      if (!a || stateOf(s.group) === "off") return;
+      let axis, length;
+      if (b && b.distanceTo(a) > 1e-9) {
+        axis = b.clone().sub(a); length = axis.length(); axis.normalize();
+      } else {
+        // The sign of a spring axis means nothing: draw it into the ground.
+        axis = s.direction ? new THREE.Vector3(...s.direction).normalize() : up.clone().negate();
+        if (axis.dot(up) > 0) axis.negate();
+        length = glyph;
+      }
+      const level = Math.abs(up.z) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1);
+      const across = new THREE.Vector3().crossVectors(axis, Math.abs(axis.dot(up)) > 0.9 ? level : up).normalize();
+      const at = (t, side) => a.clone().addScaledVector(axis, length * t).addScaledVector(across, glyph * 0.12 * side);
+      const path = [at(0, 0), at(0.2, 0)];
+      for (let k = 0; k < 6; k++) path.push(at(0.25 + k * 0.1, k % 2 ? -1 : 1));
+      path.push(at(0.8, 0), at(1, 0));
+      const pieces = [];
+      for (let k = 0; k + 1 < path.length; k++) pieces.push(path[k], path[k + 1]);
+      if (!b) pieces.push(at(1, -2.5), at(1, 2.5));  // the ground
+      const colour = stiffness.colour(s.axial);
+      for (let k = 0; k < pieces.length; k += 2) { colours.push(colour, colour); owner.push(index); }
+      segments.push(...pieces);
+    });
+    K.count = new Set(owner).size;
+    if (stiffness.known && K.count) legends.push(["Spring CP", "kN/m", stiffness]);
+    if (segments.length) {
+      const object = fatLines(segments, colours, 2.5);
+      object.userData.describe = (i) => {
+        const s = S.springs[owner[i]];
+        const constants = Object.entries(s.written).map(([k, v]) => `${k} ${v}`).join("  ");
+        return {
+          what: `Spring ${s.no}`,
+          detail: [s.group != null && groupName(s.group), `node ${s.a}${s.b != null ? ` → ${s.b}` : " to ground"}`,
+                   s.direction && `axis ${s.direction.map((v) => +v.toPrecision(3)).join(" ")}`,
+                   constants || "no constants written"],
+          source: s.source,
+        };
+      };
+      pickable.push(object);
+      K.object.add(object);
+    }
+  }
+
+  // Couplings: dashed, from a line's middle or a point to the point it couples to.
+  if (S.links.length) {
+    const C = layer("links", "Couplings", link);
+    const segments = [];
+    for (const k of S.links) {
+      if (stateOf(k.group) === "off") continue;
+      const to = P.get(k.point);
+      let from = null;
+      if (k.kind === "SLNS") {
+        const l = lineByNo.get(k.line);
+        if (l && P.get(l.a) && P.get(l.b)) from = P.get(l.a).clone().add(P.get(l.b)).multiplyScalar(0.5);
+      } else from = P.get(k.from);
+      if (from && to) segments.push(from, to);
+    }
+    C.count = segments.length / 2;
+    if (segments.length) C.object.add(fatLines(segments, link, 1.5, true));
+  }
+
+  for (const l of layers.values()) { l.object.visible = l.visible; scene3.add(l.object); }
+  drawLoads();
+  resize();
+}
+
+// -- loads -----------------------------------------------------------------
+// Python works out merged area patches, line ribbons, arrow stations and label
+// anchors; this 2D canvas overlay only lifts them by loadScale, projects them
+// through the 3D camera and draws them cleanly over the structure.
+const UNITS = { LINE: "kN/m", AREA: "kN/m\u00b2", QUAD: "kN/m\u00b2", POIN: "kN", NODE: "kN", BRIC: "kN/m\u00b3" };
+const MOMENT_UNITS = { LINE: "kNm/m", AREA: "kNm/m\u00b2", QUAD: "kNm/m\u00b2", POIN: "kNm", NODE: "kNm" };
+const forceType = (t) => t === "PG" || t === "PP" || t === "VV" || /^P[XYZ][XYZP]$/.test(t);
+const uniformThermal = (t) => t === "DT" || t === "T" || t === "DTXY";
+const thermalGradient = (t) => t === "DTZ";
+const thermalType = (t) => uniformThermal(t) || thermalGradient(t);
+const loadUnit = (load) => {
+  if (load.moment) return MOMENT_UNITS[load.record] || "kNm";
+  if (thermalType(load.type)) return "K";
+  if (forceType(load.type)) return UNITS[load.record] || "";
+  return "";
+};
+
+// An index in S.cases, -1 for none, or STAGE_LOADS: all that acts at the stage.
+const STAGE_LOADS = -2;
+let currentCase = -1;
+let loadScale = 1.0;
+let showLabels = true;
+let selectedLoad = -1;
+let loadGeom = null;
+let overlayDirty = true;
+let lastCamKey = "";
+let hitTargets = { labels: [], markers: [], arrows: [], edges: [], polys: [] };
+
+function fmtVal(v, signed = false) {
+  const n = Math.abs(v) < 1e-12 ? 0 : v;
+  const abs = Math.abs(n);
+  let text;
+  if (abs === 0) text = "0.0";
+  else if (abs < 0.1) text = String(+abs.toPrecision(3));
+  else if (abs >= 1000) text = Math.round(abs).toLocaleString("en-GB");
+  else if (abs >= 10 || Math.abs(abs - Math.round(abs)) < 1e-4) text = abs.toFixed(1);
+  else text = abs.toFixed(Math.abs(abs * 10 - Math.round(abs * 10)) > 1e-3 ? 2 : 1);
+  if (n < 0) return "\u2212" + text;
+  return signed && n > 0 ? "+" + text : text;
+}
+
+// A load times the factor its stage gives it.
+function timesFactor(load, f) {
+  if (f === 1) return load;
+  const times = (pts) => pts && pts.map((p) => [p[0], p[1], p[2], p[3] * f, ...p.slice(4)]);
+  const plain = /^-?\d+(\.\d+)?$/.test(String(load.value));
+  return { ...load,
+    value: plain ? String(+(load.value * f).toPrecision(6)) : `${f} \u00d7 ${load.value}`,
+    arrows: times(load.arrows),
+    patches: load.patches && load.patches.map((p) => ({ ...p, loops: p.loops.map(times),
+      centre: times([p.centre])[0], arrows: times(p.arrows), labels: times(p.labels) })),
+    ribbons: load.ribbons && load.ribbons.map((r) => ({ ...r, points: times(r.points),
+      arrows: times(r.arrows), labels: times(r.labels) })) };
+}
+
+// Every load acting at the stage shown, as one load case. "held" marks the
+// loads that acted at an earlier stage already.
+function stageCase() {
+  const stage = stageNow();
+  const acting = stage && stage.loads.filter((l) => l.factor !== 0);
+  const weighs = (c) => c && (c.dead_load_factor || (c.self_weight && c.self_weight.some((v) => v)));
+  return stage && { no: null, stage,
+    weights: acting.map((l) => l.case).filter((no) => weighs(S.cases.find((c) => c.no === no))),
+    loads: acting.flatMap(({ case: no, factor, new: isNew }) => {
+    const of = S.cases.find((c) => c.no === no);
+    return of ? of.loads.map((load) => ({ ...timesFactor(load, factor ?? 1), of, held: !isNew })) : [];
+  }) };
+}
+const shownCase = () => currentCase === STAGE_LOADS ? stageCase() : S.cases[currentCase];
+// Whether loads are shown, which mutes the structure under them.
+function focused() {
+  const c = shownCase();
+  return !!c && (currentCase >= 0 || c.loads.length > 0);
+}
+
+function caseLabel(c) {
+  const parts = [`LC ${c.no}`, c.action, c.title].filter(Boolean);
+  const sw = c.dead_load_factor || (c.self_weight && c.self_weight.some((v) => v));
+  const suffix = c.loads.length ? `(${c.loads.length})` : sw ? "(self weight)" : "(0)";
+  return `${parts.join(" \u00b7 ")} ${suffix}`;
+}
+
+function loadRange(load) {
+  let lo = Infinity, hi = -Infinity;
+  const scan = (pt) => {
+    const v = pt[3];
+    if (typeof v !== "number" || !Number.isFinite(v)) return;
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  };
+  if (load.patches) {
+    for (const patch of load.patches) for (const lp of patch.loops) for (const pt of lp) scan(pt);
+  } else if (load.ribbons) {
+    for (const rib of load.ribbons) for (const pt of rib.points) scan(pt);
+  } else if (load.arrows) {
+    for (const pt of load.arrows) scan(pt);
+  }
+  return lo <= hi ? [lo, hi] : null;
+}
+
+function loadDescribe(c, load) {
+  const unit = loadUnit(load);
+  let shownVal = load.value;
+  const range = loadRange(load);
+  if (range && load.type !== "PP" && load.type !== "MM" && load.type !== "VV") {
+    const [lo, hi] = range;
+    if (Math.abs(hi - lo) > 1e-3 * Math.max(Math.abs(hi), Math.abs(lo), 1)) {
+      shownVal = `${fmtVal(lo)} to ${fmtVal(hi)}`;
+    } else if (/^\-?\d+(\.\d+)?$/.test(String(load.value))) {
+      shownVal = fmtVal(hi, thermalType(load.type));
+    }
+  }
+  const detail = [
+    `on ${load.target}`,
+    caseLabel(load.of || c).replace(/ \([^)]+\)$/, ""),
+    load.held && "acts since an earlier stage",
+    load.moment && (load.direction ? "moment vector (right-hand rule)" : "local moment"),
+    !load.direction && !load.moment && (
+      thermalGradient(load.type) ? "temperature gradient through thickness"
+        : uniformThermal(load.type) ? "uniform temperature change"
+        : "no single global direction"
+    ),
+  ];
+  return {
+    what: `${load.record} ${load.type} ${shownVal}${unit ? " " + unit : ""}`,
+    detail,
+    source: load.source,
+    colour: loadAccent(load),
+  };
+}
+
+function sampleValue(load) {
+  if (load.patches && load.patches.length) return load.patches[0].centre[3];
+  if (load.ribbons && load.ribbons.length) return load.ribbons[0].points[0][3];
+  if (load.arrows && load.arrows.length) return load.arrows[0][3];
+  return 0;
+}
+
+function loadAccent(load) {
+  if (load.record === "LINE" && load.direction && !load.moment) return css("--load-line");
+  if (!load.direction) {
+    if (thermalGradient(load.type)) return css("--load-grad");
+    if (uniformThermal(load.type)) return sampleValue(load) < 0 ? css("--load-cool") : css("--load-warm");
+    return css("--load-other");
+  }
+  return css("--load");
+}
+
+// Scalable lifted point: stores base point s on structure and tail point t at scale 1.
+const liftPt = (s, t) => ({ s, t });
+const scaledPt = (p) => p && p.s ? [
+  p.s[0] + (p.t[0] - p.s[0]) * loadScale,
+  p.s[1] + (p.t[1] - p.s[1]) * loadScale,
+  p.s[2] + (p.t[2] - p.s[2]) * loadScale,
+] : p;
+const lerp3 = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u];
+const liftAlong = (pt, dir, factor) => {
+  const s = [pt[0], pt[1], pt[2]], v = pt[3];
+  return liftPt(s, [s[0] - dir[0] * v * factor, s[1] - dir[1] * v * factor, s[2] - dir[2] * v * factor]);
+};
+
+function buildLoadGeom() {
+  const c = shownCase();
+  $("load-opts").hidden = !c;
+  $("scale").hidden = !c;
+  loadGeom = null;
+  overlayDirty = true;
+  if (!c) {
+    updateCaseNav();
+    return;
+  }
+
+  const colArea = css("--load"), fillArea = css("--load-fill");
+  const colLine = css("--load-line"), fillLine = css("--load-line-fill");
+  const colWarm = css("--load-warm"), fillWarm = css("--load-warm-fill");
+  const colCool = css("--load-cool"), fillCool = css("--load-cool-fill");
+  const colGrad = css("--load-grad"), fillGrad = css("--load-grad-fill");
+  const colOther = css("--load-other"), fillOther = css("--load-other-fill");
+
+  // Reference maxima per load category so an area pressure is never flattened
+  // by a large point force in the same load case.
+  let maxArea = 0, maxLine = 0, maxPoint = 0, maxMoment = 0, maxVol = 0;
+  for (const load of c.loads) {
+    if (!load.direction || load.zero) continue;
+    if (load.moment) {
+      for (const a of load.arrows) maxMoment = Math.max(maxMoment, Math.abs(a[3]));
+    } else if (load.patches && load.patches.length) {
+      for (const p of load.patches) for (const lp of p.loops) for (const pt of lp) maxArea = Math.max(maxArea, Math.abs(pt[3]));
+    } else if (load.ribbons && load.ribbons.length) {
+      for (const r of load.ribbons) for (const pt of r.points) maxLine = Math.max(maxLine, Math.abs(pt[3]));
+    } else if (load.record === "BRIC") {
+      for (const a of load.arrows) maxVol = Math.max(maxVol, Math.abs(a[3]));
+    } else {
+      for (const a of load.arrows) maxPoint = Math.max(maxPoint, Math.abs(a[3]));
+    }
+  }
+
+  const SC = size * 0.13;
+  const G = { caseObj: c, patches: [], ribbons: [], arrows: [], markers: [], labels: [] };
+  const seenKinds = new Set();
+
+  c.loads.forEach((load, loadIndex) => {
+    const unit = loadUnit(load);
+    const uSuf = unit ? " " + unit : "";
+
+    // 0. Zero directional area / line load
+    if (load.zero) {
+      const col = load.record === "LINE" ? colLine : colArea;
+      const p = load.zero_at || (load.arrows[0] ? load.arrows[0].slice(0, 3) : null);
+      if (p) {
+        G.markers.push({ loadIndex, p, col, kind: "zero" });
+        G.labels.push({ loadIndex, p, text: `0.0${uSuf}`, col, pri: 55 });
+      }
+      return;
+    }
+
+    // 1. Pre-merged area / quad patches from Python
+    if (load.patches && load.patches.length && !load.moment) {
+      if (load.direction && maxArea > 0) {
+        seenKinds.add("area");
+        const dir = load.direction, factor = SC / maxArea;
+        for (const patch of load.patches) {
+          const baseLoops = patch.loops.map((lp) => lp.map((pt) => [pt[0], pt[1], pt[2]]));
+          const liftedLoops = patch.loops.map((lp) => lp.map((pt) => liftAlong(pt, dir, factor)));
+          const cen = liftAlong(patch.centre, dir, factor);
+          G.patches.push({ loadIndex, flat: false, col: colArea, fill: fillArea, baseLoops, liftedLoops, cen });
+          for (const pt of patch.arrows || []) {
+            G.arrows.push({ loadIndex, t: liftAlong(pt, dir, factor), h: [pt[0], pt[1], pt[2]], col: colArea, w: 1.45, hs: 9.5 });
+          }
+          for (const lb of patch.labels || []) {
+            G.labels.push({
+              loadIndex, p: liftAlong(lb, dir, factor),
+              text: `${fmtVal(lb[3])}${uSuf}`, col: colArea, pri: lb[4] ?? 90,
+            });
+          }
+        }
+        return;
+      }
+
+      // Non-directional surface load (thermal uniform, thermal gradient, or local axis)
+      const isGrad = thermalGradient(load.type);
+      const isUnif = uniformThermal(load.type);
+      const val0 = sampleValue(load);
+      const col = isGrad ? colGrad : isUnif ? (val0 < 0 ? colCool : colWarm) : colOther;
+      const fill = isGrad ? fillGrad : isUnif ? (val0 < 0 ? fillCool : fillWarm) : fillOther;
+      seenKinds.add(isGrad ? "grad" : isUnif ? (val0 < 0 ? "cool" : "warm") : "other");
+      for (const patch of load.patches) {
+        const baseLoops = patch.loops.map((lp) => lp.map((pt) => [pt[0], pt[1], pt[2]]));
+        const cen = [patch.centre[0], patch.centre[1], patch.centre[2]];
+        G.patches.push({ loadIndex, flat: true, col, fill, baseLoops, liftedLoops: baseLoops, cen });
+        for (const lb of patch.labels || []) {
+          G.labels.push({
+            loadIndex, p: [lb[0], lb[1], lb[2]],
+            text: `${load.type} ${fmtVal(lb[3], isGrad || isUnif)}${uSuf}`, col, pri: lb[4] ?? 70,
+          });
+        }
+      }
+      return;
+    }
+
+    // 2. Pre-computed line ribbons from Python
+    if (load.ribbons && load.ribbons.length && !load.moment) {
+      if (load.direction && maxLine > 0) {
+        seenKinds.add("line");
+        const dir = load.direction, factor = (SC * 0.88) / maxLine;
+        for (const rib of load.ribbons) {
+          const S = rib.points.map((pt) => [pt[0], pt[1], pt[2]]);
+          const pv = rib.points.map((pt) => pt[3]);
+          if (rib.axial) {
+            const slen = Math.hypot(S[1][0] - S[0][0], S[1][1] - S[0][1], S[1][2] - S[0][2]);
+            const alen = Math.min(slen * 0.45, SC * 0.7);
+            G.ribbons.push({ loadIndex, S, T: S, pv, col: colLine, fill: null, flat: true });
+            for (const pt of rib.arrows || []) {
+              const h = [pt[0], pt[1], pt[2]], sg = Math.sign(pt[3]) || 1;
+              const t = liftPt(h, [h[0] - dir[0] * sg * alen, h[1] - dir[1] * sg * alen, h[2] - dir[2] * sg * alen]);
+              G.arrows.push({ loadIndex, t, h, col: colLine, w: 1.8, hs: 10 });
+            }
+            for (const lb of rib.labels || []) {
+              const h = [lb[0], lb[1], lb[2]], sg = Math.sign(lb[3]) || 1;
+              const p = rib.labels.length === 1
+                ? liftPt(h, [h[0] - dir[0] * sg * alen, h[1] - dir[1] * sg * alen, h[2] - dir[2] * sg * alen])
+                : h;
+              G.labels.push({ loadIndex, p, text: `${fmtVal(lb[3])}${uSuf}`, col: colLine, pri: lb[4] ?? 90 });
+            }
+            continue;
+          }
+          const T = rib.points.map((pt) => liftAlong(pt, dir, factor));
+          G.ribbons.push({ loadIndex, S, T, pv, col: colLine, fill: fillLine, flat: false });
+          for (const pt of rib.arrows || []) {
+            G.arrows.push({ loadIndex, t: liftAlong(pt, dir, factor), h: [pt[0], pt[1], pt[2]], col: colLine, w: 1.4, hs: 9 });
+          }
+          for (const lb of rib.labels || []) {
+            G.labels.push({
+              loadIndex, p: liftAlong(lb, dir, factor),
+              text: `${fmtVal(lb[3])}${uSuf}`, col: colLine, pri: lb[4] ?? 90,
+            });
+          }
+        }
+        return;
+      }
+
+      // Non-directional line load (temperature or local axis)
+      const isGrad = thermalGradient(load.type);
+      const isUnif = uniformThermal(load.type);
+      const val0 = sampleValue(load);
+      const col = isGrad ? colGrad : isUnif ? (val0 < 0 ? colCool : colWarm) : colOther;
+      seenKinds.add(isGrad ? "grad" : isUnif ? (val0 < 0 ? "cool" : "warm") : "other");
+      for (const rib of load.ribbons) {
+        const S = rib.points.map((pt) => [pt[0], pt[1], pt[2]]);
+        G.ribbons.push({ loadIndex, S, T: S, pv: rib.points.map((pt) => pt[3]), col, fill: null, flat: true });
+        for (const lb of rib.labels || []) {
+          G.labels.push({
+            loadIndex, p: [lb[0], lb[1], lb[2]],
+            text: `${load.type} ${fmtVal(lb[3], isGrad || isUnif)}${uSuf}`, col, pri: lb[4] ?? 75,
+          });
+        }
+      }
+      return;
+    }
+
+    // 3. Moment loads (MXX, MYY, MZZ, NODE MM / VV moment): double-headed arrow along axis.
+    if (load.moment && load.direction) {
+      seenKinds.add("moment");
+      const dir = load.direction;
+      const thin = load.arrows.length > 16;
+      const prefix = /^M[XYZ]{2}$/.test(load.type) ? `${load.type} ` : "";
+      for (const [x, y, z, v] of load.arrows) {
+        const h = [x, y, z];
+        if (!v || !(maxMoment > 0)) {
+          G.markers.push({ loadIndex, p: h, col: colArea, kind: "zero" });
+          continue;
+        }
+        const sg = Math.sign(v);
+        const len = SC * (0.42 + 0.45 * Math.abs(v) / maxMoment);
+        const tip = liftPt(h, [h[0] + dir[0] * sg * len, h[1] + dir[1] * sg * len, h[2] + dir[2] * sg * len]);
+        G.arrows.push({ loadIndex, t: h, h: tip, col: colArea, w: 1.8, hs: 10, dbl: true, thin, cell: 18 });
+        G.labels.push({ loadIndex, p: tip, text: `${prefix}${fmtVal(v)}${uSuf}`, col: colArea, pri: 65 });
+      }
+      return;
+    }
+
+    // 4. Volume loads (BRIC): thinned arrows + one summary label per group.
+    if (load.record === "BRIC" && load.direction && maxVol > 0) {
+      seenKinds.add("volume");
+      const dir = load.direction;
+      let cx = 0, cy = 0, cz = 0, peak = 0;
+      for (const [x, y, z, v] of load.arrows) {
+        cx += x; cy += y; cz += z;
+        if (Math.abs(v) > Math.abs(peak)) peak = v;
+        if (!v) continue;
+        const sg = Math.sign(v);
+        const len = SC * (0.35 + 0.45 * Math.abs(v) / maxVol);
+        const h = [x, y, z];
+        const t = liftPt(h, [x - dir[0] * sg * len, y - dir[1] * sg * len, z - dir[2] * sg * len]);
+        G.arrows.push({ loadIndex, t, h, col: colArea, w: 1.4, hs: 8.5, thin: true, cell: 24 });
+      }
+      if (load.arrows.length) {
+        const n = load.arrows.length;
+        G.labels.push({ loadIndex, p: [cx / n, cy / n, cz / n], text: `${fmtVal(peak)}${uSuf}`, col: colArea, pri: 75 });
+      }
+      return;
+    }
+
+    // 5. Point and nodal force loads
+    if (load.direction) {
+      seenKinds.add("point");
+      const dir = load.direction;
+      const thin = load.arrows.length > 16;
+      for (const [x, y, z, v] of load.arrows) {
+        const h = [x, y, z];
+        if (!v || !(maxPoint > 0)) {
+          G.markers.push({ loadIndex, p: h, col: colArea, kind: "zero" });
+          continue;
+        }
+        const sg = Math.sign(v);
+        const len = SC * (0.45 + 0.55 * Math.abs(v) / maxPoint);
+        const t = liftPt(h, [x - dir[0] * sg * len, y - dir[1] * sg * len, z - dir[2] * sg * len]);
+        G.arrows.push({ loadIndex, t, h, col: colArea, w: 2.1, hs: 11, thin, cell: 18 });
+        G.labels.push({ loadIndex, p: t, text: `${fmtVal(v)}${uSuf}`, col: colArea, pri: thin ? 40 : 68 });
+      }
+      return;
+    }
+
+    // 6. Fallback non-directional point/nodal load (incl. local moments MX/MY/MZ)
+    seenKinds.add("other");
+    for (const [x, y, z, v] of load.arrows) {
+      const p = [x, y, z];
+      G.markers.push({ loadIndex, p, col: colOther, kind: "diamond" });
+      G.labels.push({ loadIndex, p, text: `${load.type} ${fmtVal(v)}${uSuf}`, col: colOther, pri: 50 });
+    }
+  });
+
+  // Loads an earlier stage already applied step back behind the new ones.
+  const colHeld = css("--struct-line"), fillHeld = `${css("--struct-face")}2e`;
+  for (const part of [G.patches, G.ribbons, G.arrows, G.markers, G.labels]) {
+    for (const item of part) {
+      if (!c.loads[item.loadIndex].held) continue;
+      item.col = colHeld;
+      if (item.fill) item.fill = fillHeld;
+    }
+  }
+  loadGeom = G;
+
+  // Compact legend & scale chips in the header bar (reusing UNITS / MOMENT_UNITS)
+  const summary = [];
+  const chip = (col, fill, text) =>
+    `<span class="lchip"><span class="lswatch" style="border-color:${col};background:${fill}"></span>${text}</span>`;
+  if (seenKinds.has("area")) summary.push(chip(colArea, fillArea, `area \u2264 ${fmtVal(maxArea)} ${UNITS.AREA}`));
+  if (seenKinds.has("line")) summary.push(chip(colLine, fillLine, `line \u2264 ${fmtVal(maxLine)} ${UNITS.LINE}`));
+  if (seenKinds.has("point")) summary.push(`<span class="lchip"><b style="color:${colArea}">\u279c</b> point \u2264 ${fmtVal(maxPoint)} ${UNITS.POIN}</span>`);
+  if (seenKinds.has("moment")) summary.push(`<span class="lchip"><b style="color:${colArea}">\u21c9</b> moment \u2264 ${fmtVal(maxMoment)} ${MOMENT_UNITS.POIN}</span>`);
+  if (seenKinds.has("volume")) summary.push(`<span class="lchip"><b style="color:${colArea}">\u279c</b> volume \u2264 ${fmtVal(maxVol)} ${UNITS.BRIC}</span>`);
+  if (seenKinds.has("warm")) summary.push(chip(colWarm, fillWarm, "heating"));
+  if (seenKinds.has("cool")) summary.push(chip(colCool, fillCool, "cooling"));
+  if (seenKinds.has("grad")) summary.push(chip(colGrad, fillGrad, "temp. gradient"));
+  if (seenKinds.has("other")) summary.push(chip(colOther, fillOther, "local / other"));
+  if (c.weights && c.weights.length) summary.push(`<span class="lchip">self weight of LC ${c.weights.join(", ")}</span>`);
+  if (c.dead_load_factor) summary.push(`<span class="lchip">self weight FACD ${fmtVal(c.dead_load_factor)}</span>`);
+  else if (c.self_weight) summary.push(`<span class="lchip">self weight (${c.self_weight.map((v) => fmtVal(v)).join(", ")})</span>`);
+  $("scale").innerHTML = summary.length ? summary.join(" ") : `<span>no loads ${c.stage ? "at this stage" : "in this case"}</span>`;
+  updateCaseNav();
+}
+
+function drawLoadOverlay() {
+  const w = host.clientWidth, h = host.clientHeight;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  overlayCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  overlayCtx.clearRect(0, 0, w, h);
+  hitTargets = { labels: [], markers: [], arrows: [], edges: [], polys: [] };
+  if (!loadGeom) return;
+
+  const G = loadGeom;
+  const labelBg = css("--load-label-bg");
+  const ve = camera.matrixWorldInverse.elements;
+  const pe = camera.projectionMatrix.elements;
+  const nearZ = -camera.near * 1.05;
+
+  const toView = (p) => {
+    const q = scaledPt(p);
+    const x = q[0], y = q[1], z = q[2];
+    return [
+      ve[0] * x + ve[4] * y + ve[8] * z + ve[12],
+      ve[1] * x + ve[5] * y + ve[9] * z + ve[13],
+      ve[2] * x + ve[6] * y + ve[10] * z + ve[14],
+    ];
+  };
+  const viewToScreen = (v) => {
+    const x = v[0], y = v[1], z = v[2];
+    const cw = pe[3] * x + pe[7] * y + pe[11] * z + pe[15];
+    if (Math.abs(cw) < 1e-9) return null;
+    const nx = (pe[0] * x + pe[4] * y + pe[8] * z + pe[12]) / cw;
+    const ny = (pe[1] * x + pe[5] * y + pe[9] * z + pe[13]) / cw;
+    return [(nx * 0.5 + 0.5) * w, (-ny * 0.5 + 0.5) * h, z];
+  };
+  const proj = (p) => {
+    const v = toView(p);
+    return v[2] <= nearZ ? viewToScreen(v) : null;
+  };
+  const clipSeg = (a, b) => {
+    let va = a, vb = b;
+    if (va[2] > nearZ && vb[2] > nearZ) return null;
+    if (va[2] > nearZ) va = lerp3(va, vb, (nearZ - va[2]) / (vb[2] - va[2]));
+    else if (vb[2] > nearZ) vb = lerp3(vb, va, (nearZ - vb[2]) / (va[2] - vb[2]));
+    const sa = viewToScreen(va), sb = viewToScreen(vb);
+    return sa && sb ? [sa, sb] : null;
+  };
+  const clipPoly = (verts) => {
+    const next = [];
+    for (let i = 0; i < verts.length; i++) {
+      const a = verts[i], b = verts[(i + 1) % verts.length];
+      const ia = a[2] <= nearZ, ib = b[2] <= nearZ;
+      if (ia) next.push(a);
+      if (ia !== ib) next.push(lerp3(a, b, (nearZ - a[2]) / (b[2] - a[2])));
+    }
+    if (next.length < 3) return null;
+    const pts = next.map(viewToScreen);
+    return pts.every(Boolean) ? pts : null;
+  };
+  const orientCCW = (sp) => {
+    let area = 0;
+    for (let i = 0; i < sp.length; i++) {
+      const a = sp[i], b = sp[(i + 1) % sp.length];
+      area += a[0] * b[1] - b[0] * a[1];
+    }
+    if (area < 0) sp.reverse();
+    return sp;
+  };
+
+  const g = overlayCtx;
+  g.save();
+  g.lineJoin = "round";
+  g.lineCap = "round";
+
+  // 1. Area / quad patches sorted back-to-front by view-space depth
+  const sortedPatches = G.patches
+    .map((p) => ({ p, z: toView(p.cen)[2] }))
+    .sort((a, b) => a.z - b.z);
+
+  for (const { p } of sortedPatches) {
+    const sel = p.loadIndex === selectedLoad;
+    const screenPolys = [];
+    g.beginPath();
+    for (const lp of p.liftedLoops) {
+      const sp = clipPoly(lp.map(toView));
+      if (!sp) continue;
+      orientCCW(sp);
+      screenPolys.push(sp);
+      sp.forEach((pt, i) => (i ? g.lineTo(pt[0], pt[1]) : g.moveTo(pt[0], pt[1])));
+      g.closePath();
+    }
+    if (screenPolys.length) {
+      g.fillStyle = p.fill;
+      // evenodd handles patches with interior holes cleanly.
+      g.fill(screenPolys.length > 1 ? "evenodd" : "nonzero");
+      hitTargets.polys.push({ loadIndex: p.loadIndex, polys: screenPolys });
+    }
+
+    if (p.flat) {
+      g.save();
+      g.strokeStyle = p.col;
+      g.lineWidth = sel ? 2.4 : 1.5;
+      g.setLineDash(sel ? [] : [6, 3]);
+      g.beginPath();
+      for (const lp of p.baseLoops) {
+        const vs = lp.map(toView);
+        for (let i = 0; i < vs.length; i++) {
+          const seg = clipSeg(vs[i], vs[(i + 1) % vs.length]);
+          if (!seg) continue;
+          g.moveTo(seg[0][0], seg[0][1]);
+          g.lineTo(seg[1][0], seg[1][1]);
+          hitTargets.edges.push({ loadIndex: p.loadIndex, a: seg[0], b: seg[1] });
+        }
+      }
+      g.stroke();
+      g.restore();
+    } else {
+      // Dashed footprint on structure
+      g.save();
+      g.strokeStyle = p.col;
+      g.globalAlpha = sel ? 0.95 : 0.72;
+      g.lineWidth = sel ? 1.6 : 1.15;
+      g.setLineDash([5, 3]);
+      g.beginPath();
+      for (const lp of p.baseLoops) {
+        const vs = lp.map(toView);
+        for (let i = 0; i < vs.length; i++) {
+          const seg = clipSeg(vs[i], vs[(i + 1) % vs.length]);
+          if (!seg) continue;
+          g.moveTo(seg[0][0], seg[0][1]);
+          g.lineTo(seg[1][0], seg[1][1]);
+        }
+      }
+      g.stroke();
+      g.restore();
+
+      // Solid top outline of the lifted load surface
+      const topSegs = [];
+      for (const lp of p.liftedLoops) {
+        const vt = lp.map(toView);
+        for (let i = 0; i < vt.length; i++) {
+          const seg = clipSeg(vt[i], vt[(i + 1) % vt.length]);
+          if (!seg) continue;
+          topSegs.push(seg);
+          hitTargets.edges.push({ loadIndex: p.loadIndex, a: seg[0], b: seg[1] });
+        }
+      }
+      if (topSegs.length) {
+        if (sel) {
+          g.strokeStyle = labelBg;
+          g.lineWidth = 4.6;
+          g.beginPath();
+          for (const [a, b] of topSegs) { g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); }
+          g.stroke();
+        }
+        g.strokeStyle = p.col;
+        g.lineWidth = sel ? 2.4 : 1.65;
+        g.beginPath();
+        for (const [a, b] of topSegs) { g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); }
+        g.stroke();
+      }
+    }
+  }
+
+  // 2. Line load ribbons
+  for (const r of G.ribbons) {
+    const sel = r.loadIndex === selectedLoad;
+    const vs = r.S.map(toView);
+    const vt = r.T.map(toView);
+    if (!r.flat) {
+      const ribbonPolys = [];
+      g.fillStyle = r.fill;
+      g.beginPath();
+      const addStrip = (verts) => {
+        const sp = clipPoly(verts);
+        if (!sp) return;
+        orientCCW(sp);
+        ribbonPolys.push(sp);
+        sp.forEach((pt, k) => (k ? g.lineTo(pt[0], pt[1]) : g.moveTo(pt[0], pt[1])));
+        g.closePath();
+      };
+      for (let i = 0; i + 1 < vs.length; i++) {
+        const va = r.pv[i], vb = r.pv[i + 1];
+        if (va * vb < 0) {
+          const u = va / (va - vb);
+          const zPt = lerp3(vs[i], vs[i + 1], u);
+          addStrip([vs[i], zPt, vt[i]]);
+          addStrip([zPt, vs[i + 1], vt[i + 1]]);
+        } else {
+          addStrip([vs[i], vs[i + 1], vt[i + 1], vt[i]]);
+        }
+      }
+      g.fill("nonzero");
+      if (ribbonPolys.length) hitTargets.polys.push({ loadIndex: r.loadIndex, polys: ribbonPolys });
+    }
+
+    // Bold base line on structure
+    g.strokeStyle = r.col;
+    g.lineWidth = sel ? 3.2 : (r.flat ? 2.8 : 2.3);
+    g.beginPath();
+    for (let i = 0; i + 1 < vs.length; i++) {
+      const seg = clipSeg(vs[i], vs[i + 1]);
+      if (!seg) continue;
+      g.moveTo(seg[0][0], seg[0][1]);
+      g.lineTo(seg[1][0], seg[1][1]);
+      hitTargets.edges.push({ loadIndex: r.loadIndex, a: seg[0], b: seg[1] });
+    }
+    g.stroke();
+
+    // Solid outer profile along lifted T
+    if (!r.flat) {
+      const profSegs = [];
+      for (let i = 0; i + 1 < vt.length; i++) {
+        const seg = clipSeg(vt[i], vt[i + 1]);
+        if (!seg) continue;
+        profSegs.push(seg);
+        hitTargets.edges.push({ loadIndex: r.loadIndex, a: seg[0], b: seg[1] });
+      }
+      if (profSegs.length) {
+        if (sel) {
+          g.strokeStyle = labelBg;
+          g.lineWidth = 4.4;
+          g.beginPath();
+          for (const [a, b] of profSegs) { g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); }
+          g.stroke();
+        }
+        g.strokeStyle = r.col;
+        g.lineWidth = sel ? 2.4 : 1.65;
+        g.beginPath();
+        for (const [a, b] of profSegs) { g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); }
+        g.stroke();
+      }
+    }
+  }
+
+  // 3. Crisp arrows (area corners, line stations, points, nodes, moments, bricks)
+  const thinGrid = new Set();
+  for (const a of G.arrows) {
+    const vt = toView(a.t), vh = toView(a.h);
+    const seg = clipSeg(vt, vh);
+    if (!seg) continue;
+    const [T, Hh] = seg;
+    if (a.thin) {
+      const cell = a.cell || 18;
+      const anchor = a.dbl ? T : Hh;
+      const key = `${a.loadIndex}|${Math.floor(anchor[0] / cell)},${Math.floor(anchor[1] / cell)}`;
+      if (thinGrid.has(key)) continue;
+      thinGrid.add(key);
+    }
+    hitTargets.arrows.push({ loadIndex: a.loadIndex, a: T, b: Hh });
+
+    const sel = a.loadIndex === selectedLoad;
+    const dx = Hh[0] - T[0], dy = Hh[1] - T[1], l = Math.hypot(dx, dy);
+    g.strokeStyle = a.col;
+    g.fillStyle = a.col;
+    g.lineWidth = sel ? a.w + 0.8 : a.w;
+
+    if (l < 7) {
+      const towardsViewer = (vh[2] - vt[2]) > 0;
+      const cx = a.dbl ? T[0] : Hh[0], cy = a.dbl ? T[1] : Hh[1];
+      const rad = a.dbl ? 6.5 : 4.2;
+      g.beginPath();
+      g.arc(cx, cy, rad, 0, Math.PI * 2);
+      g.stroke();
+      if (a.dbl) {
+        g.beginPath();
+        g.arc(cx, cy, rad - 2.6, 0, Math.PI * 2);
+        g.stroke();
+      }
+      if (towardsViewer) {
+        g.beginPath();
+        g.arc(cx, cy, 1.6, 0, Math.PI * 2);
+        g.fill();
+      } else {
+        g.beginPath();
+        g.moveTo(cx - 2.8, cy - 2.8); g.lineTo(cx + 2.8, cy + 2.8);
+        g.moveTo(cx + 2.8, cy - 2.8); g.lineTo(cx - 2.8, cy + 2.8);
+        g.stroke();
+      }
+      continue;
+    }
+
+    const ux = dx / l, uy = dy / l;
+    const hh = Math.min(a.hs, l * 0.45);
+    const tipInset = a.dbl ? hh * 1.45 : hh * 0.65;
+
+    if (sel) {
+      g.save();
+      g.strokeStyle = labelBg;
+      g.lineWidth = a.w + 3.2;
+      g.beginPath();
+      g.moveTo(T[0], T[1]);
+      g.lineTo(Hh[0] - ux * tipInset, Hh[1] - uy * tipInset);
+      g.stroke();
+      g.restore();
+    }
+
+    g.beginPath();
+    g.moveTo(T[0], T[1]);
+    g.lineTo(Hh[0] - ux * tipInset, Hh[1] - uy * tipInset);
+    g.stroke();
+
+    const heads = a.dbl ? 2 : 1;
+    for (let i = 0; i < heads; i++) {
+      const X = Hh[0] - ux * hh * 0.85 * i;
+      const Y = Hh[1] - uy * hh * 0.85 * i;
+      g.beginPath();
+      g.moveTo(X, Y);
+      g.lineTo(X - ux * hh - uy * hh * 0.35, Y - uy * hh + ux * hh * 0.35);
+      g.lineTo(X - ux * hh + uy * hh * 0.35, Y - uy * hh - ux * hh * 0.35);
+      g.closePath();
+      g.fill();
+    }
+  }
+
+  // 4. Zero / non-directional point markers
+  for (const m of G.markers) {
+    const sp = proj(m.p);
+    if (!sp) continue;
+    hitTargets.markers.push({ loadIndex: m.loadIndex, x: sp[0], y: sp[1] });
+    const sel = m.loadIndex === selectedLoad;
+    g.strokeStyle = m.col;
+    g.fillStyle = m.kind === "zero" ? labelBg : m.col;
+    g.lineWidth = sel ? 2.2 : 1.5;
+    if (m.kind === "zero") {
+      g.beginPath();
+      g.arc(sp[0], sp[1], 4.2, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    } else {
+      const r = sel ? 6.5 : 5.2;
+      g.beginPath();
+      g.moveTo(sp[0], sp[1] - r);
+      g.lineTo(sp[0] + r, sp[1]);
+      g.lineTo(sp[0], sp[1] + r);
+      g.lineTo(sp[0] - r, sp[1]);
+      g.closePath();
+      g.fill();
+    }
+  }
+
+  // 5. Boxed value labels with screen-space collision avoidance
+  if (showLabels && G.labels.length) {
+    const boxes = new Map();
+    const cell = 64;
+    const visit = (r, fn) => {
+      for (let i = Math.floor(r[0] / cell); i <= Math.floor(r[2] / cell); i++) {
+        for (let j = Math.floor(r[1] / cell); j <= Math.floor(r[3] / cell); j++) {
+          if (fn(`${i},${j}`)) return true;
+        }
+      }
+      return false;
+    };
+    const ordered = G.labels.slice().sort((a, b) =>
+      ((b.loadIndex === selectedLoad) - (a.loadIndex === selectedLoad)) || (b.pri - a.pri));
+    g.font = `600 11.5px "IBM Plex Sans", system-ui, sans-serif`;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    const bh = 18;
+    for (const lb of ordered) {
+      const sp = proj(lb.p);
+      if (!sp) continue;
+      const bw = Math.ceil(g.measureText(lb.text).width) + 10;
+      const cx = sp[0], cy = sp[1] - 11;
+      const r = [cx - bw / 2 - 2, cy - bh / 2 - 2, cx + bw / 2 + 2, cy + bh / 2 + 2];
+      if (r[2] < 0 || r[0] > w || r[3] < 0 || r[1] > h) continue;
+      const isSel = lb.loadIndex === selectedLoad;
+      if (!isSel && visit(r, (k) => (boxes.get(k) || []).some((o) => r[0] < o[2] && r[2] > o[0] && r[1] < o[3] && r[3] > o[1]))) {
+        continue;
+      }
+      visit(r, (k) => {
+        if (!boxes.has(k)) boxes.set(k, []);
+        boxes.get(k).push(r);
+      });
+      const x0 = Math.round(cx - bw / 2) + 0.5;
+      const y0 = Math.round(cy - bh / 2) + 0.5;
+      g.fillStyle = labelBg;
+      g.fillRect(x0, y0, bw, bh);
+      g.strokeStyle = lb.col;
+      g.lineWidth = isSel ? 1.8 : 0.9;
+      g.strokeRect(x0, y0, bw, bh);
+      g.fillStyle = lb.col;
+      g.fillText(lb.text, cx, cy + 0.5);
+      hitTargets.labels.push({ loadIndex: lb.loadIndex, r: [x0, y0, x0 + bw, y0 + bh] });
+    }
+  }
+  g.restore();
+}
+
+function drawLoads() {
+  buildLoadGeom();
+}
+
+function updateCaseNav() {
+  const n = S.cases.length;
+  $("case-prev").disabled = currentCase <= firstCase();
+  $("case-next").disabled = currentCase >= n - 1;
+}
+
+const firstCase = () => stageNow() ? STAGE_LOADS : -1;
+
+function selectCase(nextIndex) {
+  const before = focused();
+  currentCase = Math.max(firstCase(), Math.min(S.cases.length - 1, nextIndex));
+  $("case").value = String(currentCase);
+  selectedLoad = -1;
+  show(null);
+  if (before !== focused()) build();
+  else drawLoads();
+}
+
+function drawCases() {
+  $("loads").hidden = !S.cases.length;
+  const stage = stageNow();
+  $("case").innerHTML =
+    (stage ? `<option value="${STAGE_LOADS}">Acting at stage ${stage.no} (${stageCase().loads.length})</option>` : "") +
+    `<option value="-1">None</option>` +
+    S.cases.map((c, i) => `<option value="${i}">${escape(caseLabel(c))}</option>`).join("");
+  $("case").value = String(currentCase);
+  updateCaseNav();
+}
+
+// The stage and the case shown are kept by number, so a save that adds one
+// before it does not switch to another.
+const shownNow = () => ({ stage: stageNow()?.no, case: S.cases[currentCase]?.no, loads: currentCase });
+function keepShown(shown) {
+  currentStage = (S.stages || []).findIndex((s) => s.no === shown.stage);
+  currentCase = shown.loads === STAGE_LOADS ? firstCase()
+    : shown.loads < 0 ? -1 : S.cases.findIndex((c) => c.no === shown.case);
+  drawStages();
+  drawCases();
+}
+
+// -- the stage picker ------------------------------------------------------
+const stageTitle = (s) => [`CS ${s.no}`, s.type, s.title].filter(Boolean).join(" \u00b7 ");
+function drawStages() {
+  const stages = S.stages || [];
+  $("stages").hidden = !stages.length;
+  $("stage").innerHTML = `<option value="-1">All</option>` +
+    stages.map((s, i) => `<option value="${i}">${escape(stageTitle(s))}</option>`).join("");
+  $("stage").value = String(currentStage);
+  $("stage-key").hidden = currentStage < 0;
+  $("tendon-key").hidden = !(S.ducts || []).length;
+  $("stage-prev").disabled = currentStage < 0;
+  $("stage-next").disabled = currentStage >= stages.length - 1;
+}
+
+function selectStage(nextIndex) {
+  const next = Math.max(-1, Math.min((S.stages || []).length - 1, nextIndex));
+  if (next === currentStage) return;
+  if (currentStage < 0) currentCase = STAGE_LOADS;
+  else if (next < 0 && currentCase === STAGE_LOADS) currentCase = -1;
+  currentStage = next;
+  show(null);
+  drawStages();
+  drawCases();
+  build();
+  drawLayers();
+  showStage();
+}
+
+function showStage() {
+  const s = stageNow();
+  if (!s) {
+    stageCard = false;
+    $("card").style.borderLeftColor = "";
+    $("card").innerHTML = `<div class="hint">The whole model, at no one stage.</div>`;
+    return;
+  }
+  const names = (groups) => groups.map(groupName).join(", ");
+  const times = (f) => f === 1 ? "" : ` \u00d7 ${f ?? "?"}`;
+  const strung = (numbers, jacks) => numbers.map((no) => S.tendons.find((t) => t.no === no))
+    .map((t) => `tendon ${tendonName(t)}${jacks && t.jacks.length ? " " + jacksOf(t) : ""}`).join(", ");
+  const added = s.loads.filter((l) => l.new).map((l) => `LC ${l.case}${times(l.factor)}`);
+  showCard({
+    what: stageTitle(s),
+    detail: [s.days && `${s.days} days`, s.steps && `${s.steps} creep step${s.steps === "1" ? "" : "s"}`,
+             s.enters.length ? `enters: ${names(s.enters)}` : "no group enters",
+             s.leaves.length && `leaves: ${names(s.leaves)}`,
+             s.stresses.length && `stresses: ${strung(s.stresses, true)}`,
+             s.grouts.length && `grouts: ${strung(s.grouts)}`,
+             s.removes.length && `removes: ${strung(s.removes)}`,
+             added.length && `new loads: ${added.join(", ")}`],
+    source: s.source,
+  }, css("--fresh"));
+  stageCard = true;
+}
+$("stage").addEventListener("change", (e) => selectStage(Number(e.target.value)));
+$("stage-prev").addEventListener("click", () => selectStage(currentStage - 1));
+$("stage-next").addEventListener("click", () => selectStage(currentStage + 1));
+
+$("case").addEventListener("change", (e) => selectCase(Number(e.target.value)));
+$("case-prev").addEventListener("click", () => selectCase(currentCase - 1));
+$("case-next").addEventListener("click", () => selectCase(currentCase + 1));
+$("load-scale").addEventListener("input", (e) => {
+  loadScale = Number(e.target.value) || 1;
+  $("load-scale-val").textContent = `\u00d7${loadScale.toFixed(loadScale < 1 ? 2 : 1)}`;
+  overlayDirty = true;
+});
+$("load-labels").addEventListener("click", () => {
+  showLabels = !showLabels;
+  $("load-labels").setAttribute("aria-pressed", String(showLabels));
+  overlayDirty = true;
+});
+window.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const el = document.activeElement;
+  const tag = el && el.tagName;
+  if (tag === "SELECT" || tag === "TEXTAREA" || (tag === "INPUT" && el.type !== "range")) return;
+  if (e.key === "[" && S.cases.length) selectCase(currentCase - 1);
+  else if (e.key === "]" && S.cases.length) selectCase(currentCase + 1);
+  else if (e.key === ",") selectStage(currentStage - 1);
+  else if (e.key === ".") selectStage(currentStage + 1);
+});
+
+// -- picking ---------------------------------------------------------------
+const raycaster = new THREE.Raycaster();
+raycaster.params.Line2 = { threshold: 6 };
+const pointer = new THREE.Vector2();
+const marker = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12),
+  new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthTest: false }));
+marker.renderOrder = 10;
+
+function segDist2(x, y, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+  const u = l2 > 0 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l2)) : 0;
+  const ex = a[0] + u * dx - x, ey = a[1] + u * dy - y;
+  return ex * ex + ey * ey;
+}
+
+function pointInPoly(x, y, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
+    if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi + 1e-12) + xi)) inside = !inside;
+  }
+  return inside;
+}
+
+// Direct load hits (label box, marker, arrow shaft, diagram outline) beat 3D
+// geometry; translucent load interiors yield to the structure underneath so a
+// full-slab load never blocks tapping points, lines or the slab itself.
+function pickLoadDirect(clientX, clientY) {
+  if (!loadGeom) return null;
+  const rect = overlay.getBoundingClientRect();
+  const x = clientX - rect.left, y = clientY - rect.top;
+  for (let i = hitTargets.labels.length - 1; i >= 0; i--) {
+    const lb = hitTargets.labels[i];
+    if (x >= lb.r[0] && x <= lb.r[2] && y >= lb.r[1] && y <= lb.r[3]) return lb.loadIndex;
+  }
+  for (let i = hitTargets.markers.length - 1; i >= 0; i--) {
+    const m = hitTargets.markers[i];
+    if (Math.hypot(x - m.x, y - m.y) <= 10) return m.loadIndex;
+  }
+  let best = -1, bestD2 = 81; // 9 px
+  for (const a of hitTargets.arrows) {
+    const d2 = segDist2(x, y, a.a, a.b);
+    if (d2 < bestD2) { bestD2 = d2; best = a.loadIndex; }
+  }
+  if (best >= 0) return best;
+  bestD2 = 49; // 7 px
+  for (const e of hitTargets.edges) {
+    const d2 = segDist2(x, y, e.a, e.b);
+    if (d2 < bestD2) { bestD2 = d2; best = e.loadIndex; }
+  }
+  return best >= 0 ? best : null;
+}
+
+function pickLoadFill(clientX, clientY) {
+  if (!loadGeom) return null;
+  const rect = overlay.getBoundingClientRect();
+  const x = clientX - rect.left, y = clientY - rect.top;
+  for (let i = hitTargets.polys.length - 1; i >= 0; i--) {
+    const p = hitTargets.polys[i];
+    if (p.polys.some((poly) => pointInPoly(x, y, poly))) return p.loadIndex;
+  }
+  return null;
+}
+
+function pick(x, y) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointer.set(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  raycaster.camera = camera;
+  const visible = pickable.filter((o) => o.parent && o.parent.visible);
+  const hits = raycaster.intersectObjects(visible, true)
+    .map((hit) => { let o = hit.object; while (!o.userData.describe && o.parent) o = o.parent; return { ...hit, owner: o }; })
+    .filter((hit) => hit.owner.userData.describe);
+  // A point or a line beats the area it lies on.
+  hits.sort((a, b) => rank(a) - rank(b) || a.distance - b.distance);
+  return hits[0];
+}
+const rank = (hit) => hit.object.isInstancedMesh ? 0 : hit.object.isLineSegments2 ? 1 : 2;
+
+// Whether the card is that of a stage, which a save may have changed.
+let stageCard = false;
+function showCard(info, borderColour) {
+  stageCard = false;
+  const card = $("card");
+  const details = info.detail.filter(Boolean).map(escape).join(" · ");
+  const from = info.source
+    ? `<div class="from">${escape(info.source)}</div>`
+    : `<div class="detail">No source line: this model was built with trace off.</div>`;
+  card.style.borderLeftColor = borderColour || "";
+  card.innerHTML = `<div class="what">${escape(info.what)}</div><div class="detail">${details}</div>${from}`;
+}
+
+function show(hit) {
+  scene3.remove(marker);
+  if (selectedLoad !== -1) { selectedLoad = -1; overlayDirty = true; }
+  if (!hit) return;
+  const index = hit.object.isInstancedMesh ? hit.instanceId : hit.faceIndex;
+  const info = hit.owner.userData.describe(index);
+  showCard(info, "");
+  marker.material.color.set(css("--accent"));
+  marker.scale.setScalar(size / 120);
+  marker.position.copy(hit.point);
+  scene3.add(marker);
+}
+
+function showLoad(loadIndex) {
+  scene3.remove(marker);
+  selectedLoad = loadIndex;
+  overlayDirty = true;
+  const c = shownCase();
+  if (!c || !c.loads[loadIndex]) return;
+  const info = loadDescribe(c, c.loads[loadIndex]);
+  showCard(info, info.colour);
+}
+
+const escape = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+let down0 = null;
+renderer.domElement.addEventListener("pointerdown", (e) => { down0 = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener("pointerup", (e) => {
+  if (!down0 || Math.hypot(e.clientX - down0[0], e.clientY - down0[1]) > 6) return;
+  const direct = pickLoadDirect(e.clientX, e.clientY);
+  if (direct !== null) { showLoad(direct); return; }
+  const hit3d = pick(e.clientX, e.clientY);
+  if (hit3d) { show(hit3d); return; }
+  const fill = pickLoadFill(e.clientX, e.clientY);
+  if (fill !== null) showLoad(fill);
+  else show(null);
+});
+
+// -- drawers ---------------------------------------------------------------
+function drawLayers() {
+  const rows = [...layers.values()].filter((l) => l.count).map((l) => `
+    <label class="layer"><input type="checkbox" id="layer-${escape(l.key)}" data-key="${escape(l.key)}" ${l.visible ? "checked" : ""}>
+      <span class="swatch" style="background:${l.colour}"></span>
+      <span class="name">${escape(l.label)}</span><span class="count">${l.count}</span></label>`);
+  const scales = legends.map(([title, unit, r]) => {
+    const value = (v) => `${+v.toPrecision(3)}`;
+    const ends = r.hi > r.lo ? `<span>${value(r.lo)}</span><span>${value(r.hi)} ${unit}</span>`
+      : `<span>${value(r.hi)} ${unit}, one value</span>`;
+    const bar = r.hi > r.lo ? `linear-gradient(90deg, var(--soft), var(--stiff))` : "var(--stiff)";
+    return `<h2>${escape(title)}, log scale</h2>
+      <div class="ramp"><div class="bar" style="background:${bar}"></div><div class="ends">${ends}</div></div>`;
+  });
+  $("layers").innerHTML = `<h2>Layers</h2>${rows.join("")}${scales.join("")}`;
+}
+$("layers").addEventListener("change", (e) => {
+  const l = layers.get(e.target.dataset.key);
+  if (l) showLayer(l, e.target.checked);
+});
+function showLayer(l, on) {
+  l.visible = on;
+  l.object.visible = on;
+  if (l.key === "sections") $("sections-button").setAttribute("aria-pressed", String(on));
+}
+$("sections-button").addEventListener("click", () => {
+  const l = layers.get("sections");
+  showLayer(l, !l.visible);
+  drawLayers();
+});
+
+// The verdict of the last SOFiSTiK run, when the server runs each deck.
+let verdict = null;
+function drawRun() {
+  const v = verdict;
+  if (!v) return "";
+  let body;
+  if (v.state === "running") body = `<p class="hint">Running <code>${escape(v.deck)}</code>. A save before it ends cancels it.</p>`;
+  else if (v.state === "unavailable") body = `<p class="hint">Not run: ${escape(v.note)}</p>`;
+  else body = `<p>${escape(v.deck)}: <b>${v.ok ? "ok" : "failed"}</b> in ${v.seconds} s,
+    ${v.errors} error${v.errors === 1 ? "" : "s"}, ${v.warnings} warning${v.warnings === 1 ? "" : "s"}.</p>
+    ${v.messages.length ? `<ul class="notes">${v.messages.map((m) => `<li><code>${escape(m)}</code></li>`).join("")}</ul>` : ""}`;
+  return `<h2>SOFiSTiK run</h2>${body}`;
+}
+function runChip() {
+  const v = verdict, chip = $("run");
+  chip.hidden = !v;
+  if (!v) return;
+  const [text, state] = v.state === "running" ? ["running", "running"]
+    : v.state === "unavailable" ? ["not run", "lost"]
+    : v.ok ? [`run ok · ${v.warnings} warning${v.warnings === 1 ? "" : "s"}`, "ok"]
+    : [`run failed · ${v.errors} error${v.errors === 1 ? "" : "s"}`, "failed"];
+  chip.textContent = text;
+  chip.dataset.state = state;
+}
+$("run").addEventListener("click", () => { if ($("notes").hidden) $("notes-button").click(); });
+
+function drawNotes() {
+  const items = [];
+  for (const p of S.problems) items.push(`<li><code>${escape(p)}</code></li>`);
+  for (const [name, n] of Object.entries(S.skipped)) items.push(`<li>${n} <code>${escape(name)}</code> record${n > 1 ? "s" : ""} not drawn: the viewer does not read ${name === "raw text" ? "verbatim text" : "this record"}.</li>`);
+  if (S.symbolic) items.push(`<li>${S.symbolic} object${S.symbolic > 1 ? "s" : ""} not drawn: a coordinate is a variable that only SOFiSTiK can evaluate.</li>`);
+  const unstaged = S.never_active || [];
+  for (const g of unstaged) items.push(`<li>No stage activates ${escape(groupName(g))}. CSM analyses every stage without it.</li>`);
+  const stages = S.stages || [];
+  const early = stages.length ? (S.tendons || []).filter((t) => !stages.some((s) => s.no === t.installed)) : [];
+  for (const t of early) items.push(`<li>Tendon ${escape(tendonName(t))} is stressed in stage ${t.installed}, and there is no such stage.</li>`);
+  const warn = early.length + unstaged.length + S.problems.length + Object.keys(S.skipped).length + (S.symbolic ? 1 : 0);
+  $("notes-badge").hidden = !warn;
+  $("notes-badge").textContent = warn;
+  $("notes").innerHTML = `${drawRun()}
+    <h2>From the pre-flight check</h2>
+    ${items.length ? `<ul class="notes">${items.join("")}</ul>` : `<p class="hint">Nothing to report. Every geometry record was drawn.</p>`}
+    <h2>What this view cannot show</h2>
+    <ul class="notes limits">
+      <li>The mesh SOFiMSHC makes from points, lines and areas when the deck runs. Elements given directly, as SOFiMSHA <code>QUAD</code> and <code>BRIC</code>, are drawn.</li>
+      ${(S.stages || []).length ? "<li>Of a construction stage: hinges that close and bedding that enters later than its group.</li>" : ""}
+      <li>Results. They are in the CDB after a run.</li>
+    </ul>`;
+}
+
+for (const [button, drawer, other] of [["layers-button", "layers", "notes"], ["notes-button", "notes", "layers"]]) {
+  $(button).addEventListener("click", () => {
+    const open = $(drawer).hidden;
+    $(drawer).hidden = !open; $(button).setAttribute("aria-expanded", String(open));
+    if (open) { $(other).hidden = true; $(`${other}-button`).setAttribute("aria-expanded", "false"); }
+  });
+}
+$("fit").addEventListener("click", fit);
+
+// -- size and theme --------------------------------------------------------
+function resize() {
+  const w = host.clientWidth, h = host.clientHeight;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  renderer.setSize(w, h, false);
+  overlay.width = Math.max(1, Math.round(w * dpr));
+  overlay.height = Math.max(1, Math.round(h * dpr));
+  camera.aspect = w / Math.max(h, 1);
+  camera.updateProjectionMatrix();
+  for (const m of lineMaterials) m.resolution.set(w, h);
+  overlayDirty = true;
+}
+new ResizeObserver(resize).observe(host);
+const rebuild = () => { build(); drawLayers(); overlayDirty = true; };
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", rebuild);
+new MutationObserver(rebuild).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+controls.enableDamping = !still;
+renderer.setAnimationLoop(() => {
+  controls.update();
+  renderer.render(scene3, camera);
+  const camKey = camera.matrixWorldInverse.elements.join(",") + "|" + camera.projectionMatrix.elements[0];
+  if (overlayDirty || camKey !== lastCamKey) {
+    lastCamKey = camKey;
+    overlayDirty = false;
+    drawLoadOverlay();
+  }
+});
+
+drawStages();
+drawCases();
+build();
+drawLayers();
+drawNotes();
+fit();
+
+// -- live: the next scene, on every save -----------------------------------
+// The server sends "scene" with a new scene, or "problem" with the traceback
+// of a build that failed. A problem leaves the last scene on screen.
+function showProblem(text) {
+  const box = $("error");
+  box.hidden = !text;
+  box.className = text ? "problem" : "";
+  box.innerHTML = text ? `<h2>The script did not build</h2><pre>${escape(text)}</pre>
+    <p class="hint">The drawing is the last one that built. Save again to retry.</p>` : "";
+}
+function status(text, state) {
+  $("live").hidden = false;
+  $("live").textContent = text;
+  $("live").dataset.state = state;
+}
+if (document.body.dataset.live === "true") {
+  const events = new EventSource("/events");
+  events.addEventListener("scene", (e) => {
+    const shown = shownNow();
+    const turned = adopt(JSON.parse(e.data));
+    frame();
+    show(null);
+    keepShown(shown);
+    build();
+    drawLayers();
+    drawNotes();
+    if (stageCard) showStage();
+    if (turned) fit();
+    showProblem("");
+    status(`live · ${new Date().toLocaleTimeString()}`, "ok");
+  });
+  events.addEventListener("problem", (e) => {
+    showProblem(JSON.parse(e.data).error);
+    status("build failed", "failed");
+  });
+  events.addEventListener("run", (e) => {
+    verdict = JSON.parse(e.data);
+    runChip();
+    drawNotes();
+  });
+  events.addEventListener("error", () => status("reconnecting", "lost"));
+  status("live", "ok");
+}
+</script>
+<script>
+  // three.js loads from a CDN. Without a network the module above never runs.
+  setTimeout(() => {
+    if (!document.querySelector("#view canvas:not(#overlay)")) {
+      const box = document.getElementById("error");
+      box.hidden = false;
+      box.textContent = "The 3D library did not load. This page needs a network connection to cdn.jsdelivr.net.";
+    }
+  }, 8000);
+</script>
+</body>
+</html>

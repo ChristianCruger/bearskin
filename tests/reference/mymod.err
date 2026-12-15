@@ -1,0 +1,16 @@
+0000MYMOD      SOFiSTiK AG
+0000VERSION         250370 ANSI
+-10=KOPF
+-20=HEAD
+-10=ENDE
+-20=END
+-10 MYCD'NR  "TYP  VAL `BEZ
+-20 MYCD'NO  "TYPE VAL `TITL
+-*2                1001
+-*12     A    B    C
+-*13 ->  OPT @CTRL
+-17 MYCD [A|B|C] VAL ...
+-27 MYCD [A|B|C] VAL ...
+001D('Modul mit',I,' Fehlern beendet')
+001E('Module finished with',I,' errors')
+999 ('--- NO MESSAGE ---')

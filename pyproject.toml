@@ -1,0 +1,65 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bearskin"
+version = "0.1.0"
+description = "Generate SOFiSTiK CADINP input files from Python"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = [{ name = "Christian Crüger Ahm" }]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=7", "mypy>=1.8", "pandas>=2", "matplotlib>=3.7"]
+# The named CDB readers return pandas frames, and bearskin.slices and
+# bearskin.stacks draw with matplotlib. The core needs nothing.
+results = ["pandas>=2", "matplotlib>=3.7"]
+
+[project.scripts]
+bearskin = "bearskin.__main__:main"
+bearskin-generate = "bearskin.generate:main"
+bearskin-lookup = "bearskin.lookup:main"
+
+[tool.setuptools]
+# Only ship explicitly listed data, even when a local build has generated stubs.
+include-package-data = false
+
+[tool.setuptools.packages.find]
+where = ["src"]
+exclude = ["bearskin.modules", "bearskin.modules.*"]
+
+[tool.setuptools.package-data]
+# Keep the hand-written loader without discovering generated Python modules.
+bearskin = ["view.html", "modules/__init__.py"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.mypy]
+files = ["src", "tests", "examples"]
+mypy_path = "src"
+python_version = "3.10"
+# Layer 3 is annotated so the editor can report a handle of the wrong kind:
+# a MaterialRef where a PointRef belongs. Run `mypy` to check that the
+# annotations still hold. Without the generated layer-2 bindings it still runs
+# clean, but types every layer-2 call Any; run `python -m bearskin.generate`
+# first for the full check.
+
+# pandas is optional and only a return type here. Installing it installs
+# numpy, whose stubs use Python 3.12 syntax that a 3.10 check cannot parse,
+# and pytest's own annotations import them. Stubs need the second flag.
+[[tool.mypy.overrides]]
+module = ["pandas", "pandas.*", "numpy", "numpy.*", "matplotlib", "matplotlib.*"]
+ignore_missing_imports = true
+follow_imports = "skip"
+follow_imports_for_stubs = true
+
+[tool.ruff]
+line-length = 96
+src = ["src", "tests", "examples"]
+
+[tool.ruff.lint]
+ignore = ["E402"]

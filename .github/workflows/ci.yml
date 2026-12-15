@@ -1,0 +1,35 @@
+# CI has no SOFiSTiK, so it runs what needs none: layer 1, the parsers and
+# the pure parts of layer 3. tests/conftest.py leaves out every test module
+# that reaches layer 2 and skips every test that runs SOFiSTiK; mypy runs
+# with layer-2 calls typed Any. The results tests run only on a machine with
+# an installation. See README.md, "Without SOFiSTiK".
+#
+# Windows only, because SOFiSTiK is: a path or a line ending that differs
+# elsewhere is not a fault a user can meet.
+
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -e .[dev]
+      - run: python -m pytest -q
+      - run: python -m mypy
+      - run: python -m pip install build
+      - run: python tools/check_dist.py

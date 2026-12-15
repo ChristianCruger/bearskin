@@ -1,0 +1,2 @@
+prune src/bearskin/modules
+include src/bearskin/modules/__init__.py
