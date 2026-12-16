@@ -1201,7 +1201,8 @@ def test_the_design_parameters_follow_the_mesh():
     """A non-linear ASE run reads them as smeared reinforcement, so they
     cannot wait for BEMESS's canonical place after ASE."""
     model = Model(trace=False)
-    model.element_system("spatial")
+    model.system("spatial")
+    model.node(0)
     model.analyse()
     model.reinforcement_zone(top=[ShellLayer(diameter=10)])
     model.shell_design_load_cases(Kw("ULTI"))

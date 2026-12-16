@@ -6,7 +6,10 @@ import functools
 import inspect
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Iterator
+
+from ..emit import Record
+from ..values import render_value
 
 if TYPE_CHECKING:
     from ..emit import Node
@@ -79,6 +82,10 @@ DEFAULT_TITLES = {
     "BEMESS": "Shell Design",
     "AQB": "Section Design",
 }
+
+#: The ``HEAD`` title of a SOFIMSHA block that defines elements rather than
+#: naming groups over a mesh.
+ELEMENTS_TITLE = "Elements"
 
 #: The ``HEAD`` title of the derived AQUA interpolation block.
 INTERPOLATION_TITLE = "Section Interpolation"
@@ -169,6 +176,29 @@ class _Analysis:
 def _expand(node: Any) -> list[Node]:
     method = getattr(node, "nodes", None)
     return list(method()) if callable(method) else [node]
+
+
+def _lines(node: Any) -> Iterator[tuple[str, list[str]]]:
+    """The name of every record a node writes, and its first two words after it.
+
+    Enough to tell what a record is, whichever way it was written: by a
+    layer-3 method, through :meth:`Model.add`, or as the text of
+    :meth:`Model.raw`, where one record may hold several lines.
+    """
+    for record in _expand(node):
+        if not isinstance(record, Record):
+            continue
+        for line in record.name.upper().splitlines():
+            words = line.split()
+            if not words:
+                continue
+            given = [render_value(value) for _, value in record.args[:1]]
+            yield words[0], [w.strip("'\"").upper() for w in (words[1:] + given)[:2]]
+
+
+def _writes(entry: Entry, *names: str) -> bool:
+    """Whether an entry writes a record of one of these names."""
+    return any(name in names for name, _ in _lines(entry.node))
 
 
 @dataclass

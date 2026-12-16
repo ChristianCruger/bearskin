@@ -69,7 +69,7 @@ Calling convention (load-bearing for the byte-exact test):
 
 ### Layer 3 — `bearskin.model` & `bearskin.settings`
 
-`Model` collects declarations and `Model.deck()` derives `+PROG` order (`CANONICAL_ORDER`), section captions, blank lines, `SYST REST` for `SOFIMSHA`, and `AQUA INTE ALL` interpolation runs. **A model script must never write block structure.**
+`Model` collects declarations and `Model.deck()` derives `+PROG` order (`CANONICAL_ORDER`), section captions, blank lines, `CTRL MESH` from the geometry, which mesher's block holds `SYST` and `SYST REST` for `SOFIMSHA` (all three in `ModelCore._placed`), and `AQUA INTE ALL` interpolation runs. **A model script must never write block structure.**
 
 **Package layout:** `bearskin.model` is one mixin file per SOFiSTiK module (`materials.py`, `structure.py`, `elements.py`, `loads.py`, `tendons.py`, `stages.py`, `analysis.py`, `design.py`, `shells.py`), each subclassing `core.ModelCore`; `Model` in `__init__.py` inherits them all and re-exports every public name.
 - **Import from `bearskin.model`, never from a file inside it.**

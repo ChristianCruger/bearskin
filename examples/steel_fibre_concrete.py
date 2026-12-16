@@ -83,7 +83,7 @@ def strip(model: Model, concrete: MaterialRef, steel: MaterialRef) -> None:
     """
     # Given as elements. Z points down, and local y along global -Y.
     model.block("SOFIMSHA", "Steel fibre (reinforced) concrete")
-    model.element_system(
+    model.system(
         "spatial", group_divisor=10000, gravity="+z",
         xref=0, yref=0, zref=0, t11=1, t21=0, t31=0, t12=0, t22=-1, t32=0,
     )

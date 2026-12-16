@@ -75,7 +75,7 @@ def build() -> Model:
     # Z points down. The original states no gravity and gets the same by
     # default. Every load here is PG, which follows gravity whichever way.
     model.system("spatial", group_divisor=-1000, gravity="+z")
-    model.sofimshc.control(meshing="beams", element_size=0.5)
+    model.sofimshc.control(element_size=0.5)
     model.control("SOFIMSHC", Kw("OPTI"), 0)
 
     points = [

@@ -98,9 +98,7 @@ class Geometry:
 def build(model: Model, materials: Materials) -> Geometry:
     """Mesh the whole bridge, and hand back the handles."""
     model.system("spatial", gravity="-z", group_divisor=-1000)
-    model.sofimshc.control(
-        meshing="beams_and_shells", element_size=config.ELEMENT_SIZE
-    )
+    model.sofimshc.control(element_size=config.ELEMENT_SIZE)
 
     groups = _groups(model)
     sketch = Sketch(model)

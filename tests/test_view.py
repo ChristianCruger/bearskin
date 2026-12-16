@@ -225,7 +225,7 @@ def test_a_load_on_a_group_of_solids_is_drawn_with_a_bounded_number_of_arrows():
 
 def test_without_a_grp_mode_an_element_number_over_gdiv_is_its_group():
     model = Model(trace=False)
-    model.element_system(group_divisor=1000)
+    model.system(group_divisor=1000)
     nodes = [model.node(x, y) for x, y in [(0, 0), (1, 0), (1, 1), (0, 1)]]
     model.quad(nodes, no=3004)
     with model.element_group(5):
@@ -235,7 +235,7 @@ def test_without_a_grp_mode_an_element_number_over_gdiv_is_its_group():
 
 def test_an_element_selection_is_neither_drawn_nor_counted():
     model = Model(trace=False)
-    model.element_system()
+    model.system()
     nodes = [model.node(x, y) for x, y in [(0, 0), (1, 0), (1, 1), (0, 1)]]
     model.quad(nodes, no=1)
     model.secondary_group("SLAB", quads=[1], quads_in_group=[0])
@@ -246,7 +246,7 @@ def test_an_element_selection_is_neither_drawn_nor_counted():
 
 def test_one_selected_element_is_a_selection_too():
     model = Model(trace=False)
-    model.element_system()
+    model.system()
     nodes = [model.node(x, y) for x, y in [(0, 0), (1, 0), (1, 1), (0, 1)]]
     model.quad(nodes, no=1)
     model.secondary_group("SLAB", quads=1)
@@ -265,7 +265,7 @@ def test_a_spring_carries_its_axis_and_its_constants():
 
 def test_a_spring_with_a_symbolic_constant_is_drawn_without_its_value():
     model = Model(trace=False)
-    model.element_system()
+    model.system()
     model.spring(model.node(0), direction=(0, 0, 1), stiffness=Var("k"))
     document = scene(model.deck())
     [spring] = document["springs"]
@@ -700,7 +700,7 @@ def test_area_and_quad_loads_merge_into_patches(tbeam, bridge):
 
 def test_quad_element_gradient_values_survive_patch_merging():
     model = Model(trace=False)
-    model.element_system()
+    model.system()
     # Two adjacent coplanar quads in group 1 under a linear DPX gradient.
     n = [
         model.node(0, 0, 0), model.node(2, 0, 0), model.node(4, 0, 0),
@@ -842,7 +842,7 @@ def test_moment_loads_and_node_eccentricity_and_vv_before_lc():
     assert moment["moment"] is True
 
     model = Model(trace=False)
-    model.element_system()
+    model.system()
     n = model.node(1, 2, 3)
     case = model.load_case(model.action("Q"), "nodal")
     case.node_load(n, moment=(0, 10, 0))
@@ -1145,7 +1145,7 @@ def test_a_duct_along_an_axis_of_points_beams_or_its_own_curve():
     assert own["path"][0] == [0.0, 0.0, 0.0] and own["path"][-1] == [10.0, 0.0, 0.0]
 
     model = Model(trace=False)
-    model.element_system(gravity="+z", group_divisor=1000)
+    model.system(gravity="+z", group_divisor=1000)
     nodes = [model.node(x) for x in (0, 4, 8)]
     with model.element_group(3):
         for a, b in zip(nodes, nodes[1:]):

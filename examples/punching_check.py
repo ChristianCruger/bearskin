@@ -95,7 +95,7 @@ def build() -> Model:
     # Z points down, so the PZZ edge load pushes the slab down onto the
     # column. The original states no gravity and gets the same by default.
     model.system("girder_grid", group_divisor=1000, gravity="+z")
-    model.sofimshc.control(meshing="beams_and_shells", element_size=MESH_SIZE)
+    model.sofimshc.control(element_size=MESH_SIZE)
 
     half = SPAN / 2
     corners = [

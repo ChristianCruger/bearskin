@@ -22,7 +22,7 @@ section = model.section(height=600, width=300, material=concrete)
 
 # Geometry. Coordinates are in metres, and gravity acts along -z.
 model.system("spatial", gravity="-z")
-model.sofimshc.control(meshing="beams", element_size=0.5)
+model.sofimshc.control(element_size=0.5)
 a = model.point(0.0, fix=["ux", "uy", "uz", "rx"])
 b = model.point(SPAN, fix=["uy", "uz"])
 c = model.point(2 * SPAN, fix=["uy", "uz"])

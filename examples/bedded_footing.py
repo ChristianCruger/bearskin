@@ -156,8 +156,7 @@ def build() -> Model:
     model = Model(header=HEADER)
     concrete, steel = _materials(model)
 
-    model.block("SOFIMSHA", "Slab")
-    model.element_system("spatial", group_divisor=1000, gravity="+z")
+    model.system("spatial", group_divisor=1000, gravity="+z")
     columns, rows = round(LENGTH / STEP), round(WIDTH / STEP)
     nodes = {
         (i, j): model.node(i * STEP, j * STEP)
@@ -213,7 +212,7 @@ def build_meshed() -> Model:
     concrete, steel = _materials(model)
 
     model.system("spatial", group_divisor=1000, gravity="+z")
-    model.sofimshc.control(meshing="beams_and_shells", element_size=STEP)
+    model.sofimshc.control(element_size=STEP)
     corners = [model.point(0, 0), model.point(LENGTH, 0),
                model.point(LENGTH, WIDTH), model.point(0, WIDTH)]
     slab = model.area(boundary=model.lines(corners, closed=True),

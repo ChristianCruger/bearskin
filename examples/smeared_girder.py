@@ -203,8 +203,7 @@ def build() -> Model:
     model.material_law(concrete, LAW)
 
     # -- the lattice ------------------------------------------------------
-    model.block("SOFIMSHA", "Bric")
-    model.element_system("spatial", group_divisor=10000, gravity="+z")
+    model.system("spatial", group_divisor=10000, gravity="+z")
 
     along = [(start, end, fine if FINE else coarse)
              for start, end, coarse, fine, _ in SEGMENTS]

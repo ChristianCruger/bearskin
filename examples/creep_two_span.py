@@ -18,7 +18,7 @@ more than one block, and a directive between two".
 
 It is also the first model here given as **elements** rather than as
 structural geometry: thirteen nodes, twelve beams and three springs, through
-``model.element_system()``, ``model.node()``, ``model.beam_element()`` and
+``model.system()``, ``model.node()``, ``model.beam_element()`` and
 ``model.spring()``. A hinge inside one element is quicker to say that way than
 through a mesh generator, and the reference deck says it that way.
 
@@ -109,7 +109,7 @@ def build() -> Model:
     # SOFiMSHA is the mesh generator here, not the post-processing pass it
     # is in the other examples, so the block is titled for what it does.
     model.block("SOFIMSHA", "CSM two-span beam as Trost")
-    model.element_system("spatial", group_divisor=1000, gravity="+z")
+    model.system("spatial", group_divisor=1000, gravity="+z")
     nodes = [
         model.node(
             x=index * SPACING,

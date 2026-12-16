@@ -89,7 +89,7 @@ def build() -> Model:
     # default, which is the same. Nothing here has weight; the convention
     # decides only that z=0 is the top edge and which way PZZ pushes.
     model.system("spatial", group_divisor=10000, gravity="+z")
-    model.sofimshc.control(meshing="beams_and_shells", element_size=MESH_SIZE)
+    model.sofimshc.control(element_size=MESH_SIZE)
 
     # The panel stands in the global XZ plane, so it buckles out of it, along
     # global Y. Two corners carry the in-plane supports that stop it sliding.

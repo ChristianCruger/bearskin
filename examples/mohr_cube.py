@@ -60,8 +60,7 @@ def build() -> Model:
 
     # -- the cube ---------------------------------------------------------
     # Z points down: the base is at z = 0 and the top at z = -EDGE.
-    model.block("SOFIMSHA", "Soil Cube")
-    model.element_system("spatial", group_divisor=1000, gravity="+z")
+    model.system("spatial", group_divisor=1000, gravity="+z")
     base = [Point(0, 0), Point(EDGE, 0), Point(EDGE, EDGE), Point(0, EDGE)]
     top = [Point(p.x, p.y, -EDGE) for p in base]
     grid = brick_grid(base + top, (1, 1, 1))

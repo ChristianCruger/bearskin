@@ -68,7 +68,7 @@ def build() -> Model:
     # original states none; nothing here has weight, and the direction only
     # decides which way PG pushes.
     model.block("SOFIMSHA", "Beam Structure")
-    model.element_system("plane_frame", gravity="+y")
+    model.system("plane_frame", gravity="+y")
     nodes = [
         model.node(x=0, y=0 - LENGTH * at / ELEMENTS,
                    fix="fixed" if at == 0 else None)

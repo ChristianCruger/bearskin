@@ -5,16 +5,15 @@ from __future__ import annotations
 import functools
 import itertools
 import math
+import warnings
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Sequence, TypeAlias
 
 from ..settings import (
     element_position,
     element_stiffness,
-    gravity_direction,
     release,
     support,
-    system_type,
 )
 from ..values import Kw, Str
 from ._bindings import sofimsha
@@ -554,11 +553,10 @@ class Elements(ModelCore):
     # erection sequence are the second, because a hand-written beam model is
     # quicker to type as twelve beams than as a line with a hinge in it.
     #
-    # The two are not mixed. A model that declares a structural system and
-    # then reaches SOFiMSHA is post-processing its own mesh -- see
-    # :meth:`secondary_group` -- and ``_restart`` below is what makes that
-    # safe. A model that declares elements calls :meth:`element_system`
-    # instead, and has no SOFiMSHC block at all.
+    # A model script does not choose between them. It calls :meth:`system`,
+    # and ``ModelCore._placed`` writes the ``SYST`` where it belongs: in
+    # SOFiMSHA for a model of elements alone, and in SOFiMSHC otherwise, with
+    # ``SYST REST`` in SOFiMSHA so that it adds to the mesh.
 
     def element_system(
         self,
@@ -568,32 +566,18 @@ class Elements(ModelCore):
         gravity: GravityDirection | Any = None,
         **extra: Any,
     ) -> None:
-        """Define the global system of a model given as elements: ``SYST``.
+        """Deprecated: call :meth:`system`, which takes the same arguments.
 
-        The same record as :meth:`system` and the same arguments, in SOFiMSHA
-        rather than SOFiMSHC. Use this one where the model is :meth:`node`,
-        :meth:`beam` and :meth:`spring` rather than structural points, lines
-        and areas; there is then no mesh generator and no SOFiMSHC block.
-
-        **They are not interchangeable and a model uses one of them.** With a
-        structural system in the deck, :meth:`secondary_group` and
-        :meth:`result_set` write ``SYST REST`` here instead, because SOFiMSHA
-        is then re-opening a database SOFiMSHC filled, and every other system
-        type deletes it first.
-
-        Manual: ``sofimsha_1.pdf`` 3.7.
+        ``Model`` derives from the declarations whether ``SYST`` belongs in
+        SOFiMSHC or in SOFiMSHA.
         """
-        self._restarted = True
-        self.add(
-            "SOFIMSHA",
-            sofimsha.syst(
-                system_type(kind),
-                gdiv=group_divisor,
-                gdir=gravity_direction(gravity),
-                **extra,
-            ),
-            group="system",
+        warnings.warn(
+            "element_system() is deprecated; call system(), which takes the "
+            "same arguments and finds the right block itself",
+            DeprecationWarning,
+            stacklevel=2,
         )
+        self._declare_system(kind, group_divisor, gravity, extra)
 
     def element_group(
         self,
@@ -678,7 +662,6 @@ class Elements(ModelCore):
             here = x
         else:
             here = Point(x, y, z)
-        self._restart()
         ref = NodeRef(self.ids.take("node", no))
         self.add(
             "SOFIMSHA",
@@ -868,7 +851,6 @@ class Elements(ModelCore):
                      for index, value in enumerate(thickness, start=1)}
         elif thickness is not None:
             thick = {"t": _millimetres(thickness)}
-        self._restart()
         ref = QuadRef(self.ids.take("quad", no))
         self.add(
             "SOFIMSHA",
@@ -924,7 +906,6 @@ class Elements(ModelCore):
             raise ValueError(
                 f"a hexahedron has eight corner nodes, not {len(corners)}"
             )
-        self._restart()
         ref = BrickRef(self.ids.take("brick", no))
         self.add(
             "SOFIMSHA",
@@ -972,7 +953,6 @@ class Elements(ModelCore):
         Manual: ``sofimsha_1.pdf`` 3.9.2.
         """
         ref = NamedRef(name, "secondary_group")
-        self._restart()
         nodes: list[Node] = [sofimsha.grp(ref, titl=Str(title) if title else None)]
         if box is not None:
             nodes.append(selection_box(box, indent=1))
@@ -1013,7 +993,6 @@ class Elements(ModelCore):
 
         Manual: ``sofimsha_1.pdf`` 3.34.
         """
-        self._restart()
         result_set = ResultSet(NamedRef(name, "result_set"), title)
         self.add("SOFIMSHA", result_set, group=result_set, caption=caption)
         return result_set

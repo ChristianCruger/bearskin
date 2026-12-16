@@ -98,7 +98,7 @@ def build() -> Model:
     # beam. The hand-written original states no gravity and gets the same by
     # default.
     model.system("spatial", group_divisor=-1000, gravity="+z")
-    model.sofimshc.control(meshing="beams", element_size=0.5)
+    model.sofimshc.control(element_size=0.5)
     columns = model.group(1, title="Columns")
     girder = model.group(2, title="Beam")
 

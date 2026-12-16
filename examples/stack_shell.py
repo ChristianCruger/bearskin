@@ -103,7 +103,7 @@ def build() -> Model:
     model = Model(header=HEADER + "\nSolid elements.")
     model.code("EN", "199X-200X")
     concrete = model.concrete(grade="C30/37", no=1)
-    model.element_system("spatial", group_divisor=10000, gravity="+z")
+    model.system("spatial", group_divisor=10000, gravity="+z")
     cases = _cases(model)
     m, n, k = DIVISIONS
     for group, slab in enumerate(("x", "y"), start=1):
@@ -130,7 +130,7 @@ def build_shell() -> Model:
     model = Model(header=HEADER + "\nShell elements.")
     model.code("EN", "199X-200X")
     concrete = model.concrete(grade="C30/37", no=1)
-    model.element_system("spatial", group_divisor=10000, gravity="+z")
+    model.system("spatial", group_divisor=10000, gravity="+z")
     cases = _cases(model)
     m, n, _ = DIVISIONS
     for group, slab in enumerate(("x", "y"), start=1):

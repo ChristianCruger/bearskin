@@ -267,7 +267,7 @@ def build() -> Model:
         ]
     model.lines(supports, axis=axis, section=box, group=1, first=101,
                 title="Centre line")
-    model.sofimshc.control(meshing="beams", element_size=ELEMENT)
+    model.sofimshc.control(element_size=ELEMENT)
     return model
 
 

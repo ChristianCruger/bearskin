@@ -294,6 +294,9 @@ The layout rules are short:
   `$` caption if it has one.
 * `model.block(module, title, pad_top=..., pad_bottom=...)` overrides one
   block. It is optional; defaults cover the usual case.
+* `Model` writes what follows from the whole model: `CTRL MESH` for the highest
+  kind of geometry declared, and `SYST` in SOFiMSHA instead of SOFiMSHC when
+  the model is nodes and elements alone.
 * `model.add(module, *records, group=..., caption=...)` puts any layer-2
   record into any block. This is how the model stays small: anything it does
   not cover goes through here and still lands in the right place.

@@ -79,7 +79,7 @@ def build() -> Model:
     # SOFiSTiK's default, Z down, so the PZZ point load below acts downwards.
     # check() says so on every run; that note is correct and stays.
     model.system("spatial", group_divisor=-1000)
-    model.sofimshc.control(meshing="beams", element_size=0.5)
+    model.sofimshc.control(element_size=0.5)
 
     supports = [
         model.point(station, fix="PPMX" if index == 0 else "XP")
