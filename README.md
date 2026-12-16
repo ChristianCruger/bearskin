@@ -1,4 +1,4 @@
-<img src="bearskin.png" align="right" width="100" alt="The bearskin mascot">
+<img src="https://raw.githubusercontent.com/ChristianCruger/bearskin/master/bearskin.png" align="right" width="100" alt="The bearskin mascot">
 
 # bearskin
 
@@ -6,19 +6,19 @@
 viewer, generate CADINP (Teddy) input, run SOFiSTiK and read results back
 using the same Python objects that defined the model.
 
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-326891)](pyproject.toml)
-[![MIT licence](https://img.shields.io/badge/licence-MIT-298364)](LICENSE)
-[![SOFiSTiK 2027](https://img.shields.io/badge/tested_with-SOFiSTiK_2027-485766)](docs/verification.md)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-326891)](https://github.com/ChristianCruger/bearskin/blob/master/pyproject.toml)
+[![MIT licence](https://img.shields.io/badge/licence-MIT-298364)](https://github.com/ChristianCruger/bearskin/blob/master/LICENSE)
+[![SOFiSTiK 2027](https://img.shields.io/badge/tested_with-SOFiSTiK_2027-485766)](https://github.com/ChristianCruger/bearskin/blob/master/docs/verification.md)
 
-[Start the tutorial](docs/tutorial.md) · [Browse examples](examples/README.md) · [API guide](docs/guide.md) · [Verification](docs/verification.md)
+[Start the tutorial](https://github.com/ChristianCruger/bearskin/blob/master/docs/tutorial.md) · [Browse examples](https://github.com/ChristianCruger/bearskin/blob/master/examples/README.md) · [API guide](https://github.com/ChristianCruger/bearskin/blob/master/docs/guide.md) · [Verification](https://github.com/ChristianCruger/bearskin/blob/master/docs/verification.md)
 
-[![The integral bridge in the bearskin viewer with a 2.3 kN/m² pavement load on both spans](docs/gallery/integral_bridge.png)](examples/integral_bridge/)
+[![The integral bridge in the bearskin viewer with a 2.3 kN/m² pavement load on both spans](https://raw.githubusercontent.com/ChristianCruger/bearskin/master/docs/gallery/integral_bridge.png)](https://github.com/ChristianCruger/bearskin/tree/master/examples/integral_bridge)
 
-*Explore the [integral bridge](examples/integral_bridge/) with
+*Explore the [integral bridge](https://github.com/ChristianCruger/bearskin/tree/master/examples/integral_bridge) with
 `bearskin view examples/integral_bridge`. Switch construction stages, step
 through load cases or click a member to find the Python line that created it.*
 
-In the [two-span tutorial](examples/tutorial.py), the same span handle places
+In the [two-span tutorial](https://github.com/ChristianCruger/bearskin/blob/master/examples/tutorial.py), the same span handle places
 a load and selects the corresponding results after analysis.
 
 ```python
@@ -34,17 +34,20 @@ with model.run("beam.dat").database() as db:
 
 ## Try your first model
 
-On Windows, start in the cloned repository with Python 3.10 or later and
-a licensed SOFiSTiK installation. In a virtual environment, run
+You need Windows, Python 3.10 or later and a licensed SOFiSTiK installation.
+The examples are in the repository, not in the package. In a virtual
+environment, run
 
 ```powershell
-python -m pip install -e ".[results]"
+git clone https://github.com/ChristianCruger/bearskin.git
+cd bearskin
+python -m pip install "bearskin[results]"
 bearskin generate
 bearskin view examples/tutorial.py
 ```
 
 The viewer needs access to jsDelivr for Three.js. It opens a two-span concrete beam in your browser. Change `SPAN`
-in [examples/tutorial.py](examples/tutorial.py) and save to see the geometry
+in [examples/tutorial.py](https://github.com/ChristianCruger/bearskin/blob/master/examples/tutorial.py) and save to see the geometry
 update. Restore `SPAN = 6.0` to match the tutorial. Press Ctrl+C in the
 terminal to stop the viewer, then run
 
@@ -53,17 +56,17 @@ python examples/tutorial.py beam.dat
 ```
 
 This writes the deck, runs SOFiSTiK and prints bending moments and support
-reactions. The [20-minute tutorial](docs/tutorial.md) walks through the model
+reactions. The [20-minute tutorial](https://github.com/ChristianCruger/bearskin/blob/master/docs/tutorial.md) walks through the model
 and checks the results by hand. [Without SOFiSTiK](#without-sofistik)
 describes what you can try without an installation.
 
 ## Find a model
 
-| [Design a post-tensioned bridge](examples/post_tensioned_bridge.py) | [Check punching shear](examples/punching_check.py) | [Mesh a solid block](examples/brick_compression.py) |
+| [Design a post-tensioned bridge](https://github.com/ChristianCruger/bearskin/blob/master/examples/post_tensioned_bridge.py) | [Check punching shear](https://github.com/ChristianCruger/bearskin/blob/master/examples/punching_check.py) | [Mesh a solid block](https://github.com/ChristianCruger/bearskin/blob/master/examples/brick_compression.py) |
 | --- | --- | --- |
-| ![Bridge tendons](docs/gallery/post_tensioned_bridge.png) | ![Flat slab and column](docs/gallery/punching_check.png) | ![Hexahedral mesh](docs/gallery/brick_compression.png) |
+| ![Bridge tendons](https://raw.githubusercontent.com/ChristianCruger/bearskin/master/docs/gallery/post_tensioned_bridge.png) | ![Flat slab and column](https://raw.githubusercontent.com/ChristianCruger/bearskin/master/docs/gallery/punching_check.png) | ![Hexahedral mesh](https://raw.githubusercontent.com/ChristianCruger/bearskin/master/docs/gallery/brick_compression.png) |
 
-[Browse all 30 examples by engineering task](examples/README.md), from
+[Browse all 30 examples by engineering task](https://github.com/ChristianCruger/bearskin/blob/master/examples/README.md), from
 a single section to a bridge split across Python modules.
 
 ## Command line
@@ -99,11 +102,11 @@ informational. It never starts an analysis or checks licence availability.
 The numerical reference tests use **SOFiSTiK 2027 on Windows**. They compare
 computed results with vendor examples and independent hand calculations.
 One reference deck is also checked byte for byte.
-[See what the tests cover](docs/verification.md).
+[See what the tests cover](https://github.com/ChristianCruger/bearskin/blob/master/docs/verification.md).
 
-Version 0.1.0 supports Python 3.10 and later. The Layer 3 API may change
-between minor versions. See the [changelog](CHANGELOG.md),
-[design rationale](concept.md) and [guide for coding agents](SKILL.md).
+Version 0.1.1 supports Python 3.10 and later. The Layer 3 API may change
+between minor versions. See the [changelog](https://github.com/ChristianCruger/bearskin/blob/master/CHANGELOG.md),
+[design rationale](https://github.com/ChristianCruger/bearskin/blob/master/concept.md) and [guide for coding agents](https://github.com/ChristianCruger/bearskin/blob/master/SKILL.md).
 
 ## Disclaimer
 
@@ -114,7 +117,7 @@ name is used here only to say which software bearskin writes input for.
 bearskin writes input files and reads results; it does not check a design.
 The engineer who uses it stays responsible for the model, the input that
 bearskin writes, and every result taken from it. The software is provided
-"as is", without warranty of any kind; see [LICENSE](LICENSE).
+"as is", without warranty of any kind; see [LICENSE](https://github.com/ChristianCruger/bearskin/blob/master/LICENSE).
 
 The mascot, `bearskin.png`, was made with an image-generation model. It may
 hold no copyright, and the MIT licence does not cover it.
@@ -247,7 +250,7 @@ geometry and alignments (`SOFiMSHC`), direct FE elements (`SOFiMSHA`), actions
 and loads (`SOFiLOAD`), prestressing (`TENDON`), construction stages (`CSM`), linear/nonlinear/buckling
 analysis (`ASE`), design elements, superpositions and 1D design (`DECREATOR`,
 `MAXIMA`, `BEAM`, `AQB`), and 2D/3D shell and punching design (`BEMESS`). See
-[docs/guide.md](docs/guide.md) for the full map or run `python -m bearskin.lookup`.
+[docs/guide.md](https://github.com/ChristianCruger/bearskin/blob/master/docs/guide.md) for the full map or run `python -m bearskin.lookup`.
 
 **The deck assembles itself.** Nothing in a model script describes the `.dat`
 layout: no `+PROG` blocks, no blank lines, no module ordering. Every
@@ -306,7 +309,7 @@ a section edited, after it was declared still comes out in the right place.
 
 #### Readable names for the control records
 
-`CTRL SMOO YES` says nothing without the manual open. [`bearskin.settings`](src/bearskin/settings.py)
+`CTRL SMOO YES` says nothing without the manual open. [`bearskin.settings`](https://github.com/ChristianCruger/bearskin/blob/master/src/bearskin/settings.py)
 gives the options an engineer actually sets a name, a type and a doc comment:
 
 ```python
@@ -493,7 +496,7 @@ beside it. Nothing of SOFiSTiK's is part of bearskin. The named readers
 return pandas frames, so install the extra first:
 
 ```bash
-pip install -e ".[results]"
+pip install "bearskin[results]"
 ```
 
 ```python
@@ -569,7 +572,7 @@ See `examples/quad_bridge/` for a worked example.
 **The bindings are generated, not shipped.** See
 [Why the second step](#why-the-second-step).
 
-[`ROADMAP.md`](ROADMAP.md) holds the ideas that are not yet built, with the
+[`ROADMAP.md`](https://github.com/ChristianCruger/bearskin/blob/master/ROADMAP.md) holds the ideas that are not yet built, with the
 reasoning behind them.
 
 ## Reference material

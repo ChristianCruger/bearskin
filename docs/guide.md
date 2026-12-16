@@ -154,7 +154,7 @@ Accessible as attributes on `model`:
 
 ## 6. Reading results (`bearskin.cdb`, `bearskin.printout`, `bearskin.slices`, `bearskin.stacks`)
 
-Open the results database with `with result.database() as db:` (install `pip install -e ".[results]"` for pandas DataFrames):
+Open the results database with `with result.database() as db:` (install `pip install "bearskin[results]"` for pandas DataFrames):
 
 - **Overview & equilibrium:** `db.summary()` (no pandas required), `db.load_cases()` (reaction sums `rx, ry, rz`)
 - **Mesh & topology:** `db.nodes()`, `db.bricks()`, `db.nodes_on_point(pt)`, `db.beams_on_line(ln)`, `db.quads_in_area(ar)`

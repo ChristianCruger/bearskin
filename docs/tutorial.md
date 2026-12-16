@@ -19,7 +19,7 @@ For the API in one page, see [guide.md](guide.md).
 You need Python 3.10 or later and a licensed SOFiSTiK installation.
 
 ```bash
-pip install -e ".[results]"
+pip install "bearskin[results]"
 python -m bearskin.generate
 ```
 

@@ -1,0 +1,56 @@
+# Publishing a GitHub release uploads that tag to PyPI. Trusted publishing:
+# PyPI trusts this file name and the "pypi" environment, so there is no token.
+
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install build twine
+      - run: python tools/check_dist.py
+      - run: python -m build
+      - run: python -m twine check --strict dist/*
+        shell: bash
+      - name: The tag, the package and bearskin.__version__ must agree
+        shell: bash
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          python -m pip install dist/*.whl
+          cd "$RUNNER_TEMP"
+          python -c "
+          import os, bearskin
+          from importlib.metadata import version
+          found = {os.environ['TAG'], 'v' + version('bearskin'), 'v' + bearskin.__version__}
+          assert len(found) == 1, found"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/bearskin/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@v1.14.3
