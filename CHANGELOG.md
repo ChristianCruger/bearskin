@@ -20,7 +20,13 @@ version may change the layer-3 API.
 - A model with structural geometry that never stated `meshing` is now
   meshed. Pass `meshing="off"` for the old result.
 - The SOFiMSHA block of a model that defines elements is titled "Elements".
-- A second call to `model.system()` raises `ValueError`.
+- A second call to `model.system()`, `element_system()` included, raises
+  `ValueError`.
+- `SYST` goes ahead of geometry declared before it.
+- An `element_shape` that no mesh can take raises `ValueError` when the deck
+  is built, not `TypeError` at the call.
+- `model.directive(after=...)` raises `ValueError` when the model writes no
+  such block, instead of dropping the line.
 
 ### Deprecated
 
@@ -29,7 +35,7 @@ version may change the layer-3 API.
 ### Fixed
 
 - `SYST REST` is written also when the elements are declared before the
-  system.
+  system, and in every later SOFiMSHA block of a model that has several.
 
 ## [0.1.1]
 

@@ -348,9 +348,9 @@ class MeshSettings(ModuleSettings):
         delete_unused_lines (``CTRL DELN``)
             Delete structural lines no element uses. Default: on.
         """
-        if element_shape is not None and meshing is None:
+        if element_shape is not None:
             _choice(element_shape, _ELEMENT_SHAPE, "element shape")
-            self._model._element_shape = element_shape
+            self._model._element_shape = element_shape if meshing is None else None
         self._controls([
             ("MESH", _mesh(meshing, element_shape)),
             ("HMIN", _number(element_size)),
@@ -2011,7 +2011,7 @@ ResultComponent = Literal[
 
 
 def system_type(value: SystemType | Any) -> Any:
-    """Encode the system type of ``SOFIMSHC SYST TYPE``.
+    """Encode the system type: ``SYST TYPE`` of either mesher.
 
     ``"spatial"`` is the full three-dimensional system and writes ``3D``. The
     plane types halve the unknowns, suppressing either the out-of-plane or the
@@ -2032,7 +2032,7 @@ def system_type(value: SystemType | Any) -> Any:
 
 
 def gravity_direction(value: GravityDirection | Any) -> Any:
-    """Encode the gravity direction of ``SOFIMSHC SYST GDIR``.
+    """Encode the gravity direction: ``SYST GDIR`` of either mesher.
 
     ``"-z"`` writes ``NEGZ``: gravity points along the negative global Z axis,
     the international convention with Z upwards. ``"+z"`` writes ``POSZ``, the

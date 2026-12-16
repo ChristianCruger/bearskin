@@ -638,6 +638,7 @@ def test_a_boundary_of_lines_and_points_together_is_refused():
 def meshed_model() -> Model:
     model = Model(trace=False)
     model.system("spatial", group_divisor=-1000)
+    model.point(0)
     return model
 
 

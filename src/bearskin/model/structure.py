@@ -479,9 +479,9 @@ class Structure(ModelCore):
         (:meth:`point`, :meth:`line`, :meth:`area`, :meth:`volume`) or as
         elements (:meth:`node`, :meth:`beam_element`, :meth:`quad`,
         :meth:`brick`). ``Model`` writes the record in the block of the module
-        that builds the system: SOFiMSHA for a model of elements alone, and
-        SOFiMSHC otherwise, with ``SYST REST`` in SOFiMSHA if the model adds
-        elements or groups to the mesh.
+        that builds the system: SOFiMSHA for a model that declares no
+        structural geometry, and SOFiMSHC otherwise, with ``SYST REST`` in
+        SOFiMSHA if the model adds elements or groups to the mesh.
 
         With structural geometry it also writes ``CTRL MESH`` for the highest
         kind the model declares; see ``meshing`` in

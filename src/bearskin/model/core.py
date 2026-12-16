@@ -26,8 +26,9 @@ from .layout import (
     _Analysis,
     _caller,
     _expand,
-    _lines,
+    _open_block,
     _Parent,
+    _statements,
     _writes,
 )
 
@@ -182,7 +183,7 @@ class ModelCore:
         module = module.upper()
         plan = BlockPlan(
             module,
-            DEFAULT_TITLES.get(module, "") if title is None else title,
+            title,
             comment,
             pad_top,
             pad_bottom,
@@ -243,7 +244,7 @@ class ModelCore:
         self._opened[module] = run
         plan = BlockPlan(
             module,
-            DEFAULT_TITLES.get(module, "") if title is None else title,
+            title,
             comment,
             chained=chained,
         )
@@ -345,19 +346,25 @@ class ModelCore:
         entries = self._placed()
         for key in self._block_order(entries):
             module, _ = key
-            plan = self._plans.get(key) or BlockPlan(
-                module, self._default_title(module, entries)
-            )
+            plan = self._plans.get(key) or BlockPlan(module)
+            if plan.title is None:
+                plan = replace(plan, title=self._default_title(module, entries))
             if plan.chained:
                 block = self._chain(key, plan, previous, entries)
             else:
                 comment = plan.comment if plan.comment is not None else plan.title or None
-                block = Block(module, plan.title, comment=comment)
+                block = Block(module, plan.title or "", comment=comment)
                 block.source = self._source(key, entries)
                 block.body = self._body(key, plan, entries)
                 deck.add(block)
             deck.add(*self._directives.get(key, ()))
             previous = (key, block)
+        for module, run in self._directives:
+            if not any(e.module == module and e.run == run for e in entries):
+                raise ValueError(
+                    f"a directive follows {module}, and this model writes no "
+                    f"such block"
+                )
         return deck
 
     def _chain(self, key: tuple[str, int], plan: BlockPlan,
@@ -462,42 +469,49 @@ class ModelCore:
         Three things follow from what a model declares, and none of them from
         any one call, so they are worked out here each time a deck is built:
 
-        * **Which mesher defines the system.** A model of nodes and elements
-          alone has no SOFiMSHC block, so its ``SYST`` heads the SOFiMSHA one.
-          Any structural geometry puts it in SOFiMSHC.
-        * **``SYST REST``.** After SOFiMSHC, SOFiMSHA must re-open the
-          database: every other ``SYST`` deletes the system first, results
-          included. Manual: ``sofimsha_1.pdf`` 3.7.
+        * **Which mesher defines the system.** A model that writes nothing
+          else in SOFiMSHC has no such block, so its ``SYST`` heads the
+          first SOFiMSHA one.
+        * **``SYST REST``.** Every other SOFiMSHA block must re-open the
+          database: any other ``SYST`` deletes the system first, results
+          included. Manual: ``sofimsha_1.pdf`` 3.4 and 3.7.
         * **``CTRL MESH``.** SOFiMSHC meshes nothing without it, and its value
           is the highest kind of geometry declared. Manual:
           ``sofimshc_1.pdf`` 3.5.3.
+
+        Both records go ahead of everything in their block but the ``CTRL``
+        and ``ECHO`` a model declared before them. A block whose ``SYST`` the
+        model wrote itself, through :meth:`add` or :meth:`raw`, is left alone.
         """
         entries = list(self._entries)
-        system = self._system
-        mesher = [e for e in entries if e.module == "SOFIMSHC" and e.node is not system]
-        mode = self._meshing_mode(mesher)
+        system = next((e for e in entries if e.node is self._system), None)
+        mode = None
+        if system is not None:
+            declared = next(i for i, e in enumerate(entries) if e is system)
+            del entries[declared]
+            mesher = [e for e in entries if e.module == "SOFIMSHC"]
+            runs = sorted({e.run for e in entries if e.module == "SOFIMSHA"})
+            stated = {e.run for e in entries
+                      if e.module == "SOFIMSHA" and _writes(e, "SYST")}
+            if runs and not mesher and not stated:
+                system = replace(system, module="SOFIMSHA", run=runs.pop(0))
+            else:
+                mode = self._meshing_mode([e for e in mesher if e.run == system.run])
+            opening = [system]
+            if mode is not None:
+                record = sofimshc.ctrl(Kw("MESH"), _mesh(mode, self._element_shape))
+                opening.append(replace(system, node=record))
+            _open_block(entries, *opening, latest=declared)
+            for run in runs:
+                if run not in stated:
+                    _open_block(entries, Entry(
+                        "SOFIMSHA", "system", None, sofimsha.syst(Kw("REST")),
+                        self._source(("SOFIMSHA", run), entries), run,
+                    ))
         if self._element_shape is not None and mode is None:
             raise ValueError(
                 "element_shape is part of CTRL MESH, and this model has no "
                 "derived one; give it in one control() call with meshing"
-            )
-        if system is None:
-            return entries
-        at = next(i for i, e in enumerate(entries) if e.node is system)
-        elements = [e for e in entries if e.module == "SOFIMSHA"]
-        if not mesher and any(_writes(e, "NODE") for e in elements):
-            # SYST has to precede every node, element and group.
-            declared = entries.pop(at)
-            return [replace(declared, module="SOFIMSHA", run=elements[0].run), *entries]
-        if mode is not None:
-            record = sofimshc.ctrl(Kw("MESH"), _mesh(mode, self._element_shape))
-            entries.insert(at + 1, replace(entries[at], node=record, caption=None))
-        if elements and not any(_writes(e, "SYST") for e in elements):
-            first = elements[0]
-            entries.insert(
-                next(i for i, e in enumerate(entries) if e is first),
-                Entry("SOFIMSHA", "system", None, sofimsha.syst(Kw("REST")),
-                      first.source, first.run),
             )
         return entries
 
@@ -508,11 +522,11 @@ class ModelCore:
         REST``, which extends a system this model cannot see.
         """
         system = self._system
-        if system is None or render_value(system.args[0][1]) == "REST":
+        if system is None or render_value(system.args[0][1]).upper() == "REST":
             return None
         names = set()
         for entry in mesher:
-            for name, words in _lines(entry.node):
+            for name, words in _statements(entry.node):
                 if name == "CTRL" and "MESH" in words:
                     return None
                 names.add(name)
