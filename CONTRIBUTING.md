@@ -69,6 +69,16 @@ before you add an API. The short version:
 `ROADMAP.md` lists the ideas that are raised and not built. Read it before
 you propose work, and update it when you finish or drop an idea.
 
+## Releasing
+
+1. Set the version in `pyproject.toml`, `src/bearskin/__init__.py` and
+   `README.md`, and describe the change in `CHANGELOG.md`. Merge to `master`.
+2. Publish a GitHub release with the tag `v<version>`.
+   `.github/workflows/release.yml` builds from a clean checkout and uploads
+   to PyPI by trusted publishing, so no token is stored anywhere.
+
+PyPI never accepts the same version twice: fix a bad release with a new one.
+
 ## Reporting a bug
 
 Give the SOFiSTiK version, the Python version, a model script that is as

@@ -421,7 +421,8 @@ class _AxisLine:
             if end not in (None, line["a"]):
                 raise Unplaced("the lines of its reference axis do not run head to tail")
             end = line["b"]
-            path = [tuple(p) for p in line.get("path") or (points[line["a"]], points[line["b"]])]
+            ends = (points[line["a"]], points[line["b"]])
+            path = [(x, y, z) for x, y, z in line.get("path") or ends]
             self.pieces.append((path, line["group"]))
 
     def _poly(self, axis: "_TendonAxisWalk") -> None:

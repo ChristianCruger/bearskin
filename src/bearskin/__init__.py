@@ -16,7 +16,7 @@ from .emit import Blank, Block, Comment, Deck, Node, Record, align_comments
 from .run import Message, Result, SofistikError, SofistikNotFound, find_sofistik, run
 from .values import Kw, Q, Raw, Str, Var, render_value
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 __all__ = [
     "Blank",

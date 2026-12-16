@@ -7,6 +7,16 @@ version may change the layer-3 API.
 
 ## [Unreleased]
 
+## [0.1.1]
+
+The first release on PyPI. It behaves as 0.1.0 does.
+
+### Changed
+
+- `pip install bearskin` installs the package; a clone is needed only for
+  the examples and for development.
+- The README uses absolute links, so that they also work on PyPI.
+
 ## [0.1.0]
 
 The first public release.
@@ -42,5 +52,6 @@ The first public release.
 - Over twenty-five example models. Most rebuild a SOFiSTiK example deck and
   are compared with it by results.
 
-[Unreleased]: https://github.com/ChristianCruger/bearskin/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/ChristianCruger/bearskin/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/ChristianCruger/bearskin/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/ChristianCruger/bearskin/releases/tag/v0.1.0

@@ -15,11 +15,8 @@ Ordered by expected value.
 
 **Status:** open.
 
-1. Decide whether `0.1.0` goes to PyPI. Build public artifacts in a clean
-   checkout, to avoid stale build output.
-2. Add `[project.urls]` to `pyproject.toml`.
-3. More documentation pages would help: a shell, a construction stage
-   sequence, a model split over modules.
+More documentation pages would help: a shell, a construction stage sequence,
+a model split over modules.
 
 ---
 
