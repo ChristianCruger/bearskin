@@ -339,13 +339,13 @@ class Slice:
             raise ValueError("the plane cuts no element")
         area = self.area
         if about is None:
-            first = sum(p.centroid() * p.area for p in self.polygons) / area
+            first: Any = sum(p.centroid() * p.area for p in self.polygons) / area
             about = (float(first[0]), float(first[1]))
         u0, v0 = about
         i_nn, i_nu, i_nv = (FIELDS.index(k) for k in ("s_nn", "t_nu", "t_nv"))
-        total = sum(p.integral("1") for p in self.polygons)
-        by_u = sum(p.integral("u") for p in self.polygons)
-        by_v = sum(p.integral("v") for p in self.polygons)
+        total: Any = sum(p.integral("1") for p in self.polygons)
+        by_u: Any = sum(p.integral("u") for p in self.polygons)
+        by_v: Any = sum(p.integral("v") for p in self.polygons)
         # r x t, with r = (u - u0, v - v0, 0) and t = (t_nu, t_nv, s_nn).
         mu = by_v[i_nn] - v0 * total[i_nn]
         mv = -(by_u[i_nn] - u0 * total[i_nn])

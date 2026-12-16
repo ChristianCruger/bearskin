@@ -9,7 +9,7 @@ version may change the layer-3 API.
 
 ## [0.1.1]
 
-The first release on PyPI. The code is that of 0.1.0.
+The first release on PyPI. It behaves as 0.1.0 does.
 
 ### Changed
 
