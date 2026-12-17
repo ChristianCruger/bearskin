@@ -552,6 +552,46 @@ def test_once_and_run_do_not_go_together(tmp_path):
         main([str(_script(tmp_path)), "--once", "x.html", "--run", "x.dat"])
 
 
+# -- results of a run made elsewhere ------------------------------------------
+
+
+def test_the_page_says_when_the_results_are_out_of_date(tmp_path):
+    from bearskin import stamp
+
+    script = _script(tmp_path, "1")
+    cdb = tmp_path / "out.cdb"
+    live = Live(script, results=tmp_path / "out.dat")
+    live.update()
+    assert live.verdict is not None and live.verdict["state"] == "unknown"
+    assert "digest" not in live.document
+
+    stop = threading.Event()
+    watcher = threading.Thread(target=live.watch, args=(stop,), daemon=True)
+    watcher.start()
+    try:
+        # A run that ends elsewhere is noticed without a save.
+        cdb.write_bytes(b"results")
+        stamp.write(stamp.digest(load(script).render()), cdb)
+        _until(live, "current")
+        assert "event: run\n" in live.events((live.version, -1))
+
+        _script(tmp_path, "2")
+        _until(live, "stale")
+        _script(tmp_path, "nope")
+        _until(live, "unknown")
+        _script(tmp_path, "1")
+        _until(live, "current")
+    finally:
+        stop.set()
+        watcher.join(30)
+
+
+@pytest.mark.parametrize("other", [["--run", "x.dat"], ["--once", "x.html"], ["--summary"]])
+def test_results_go_with_the_live_page_alone(tmp_path, other):
+    with pytest.raises(SystemExit):
+        main([str(_script(tmp_path)), "--results", "x.dat", *other])
+
+
 def test_a_point_on_an_axis_is_placed_by_its_station():
     """SOFiMSHC places it; the viewer works the position out the same way."""
     from bearskin.model import Model

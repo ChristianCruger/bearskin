@@ -48,7 +48,9 @@ imported already, so a save shows in a fraction of a second. A
 build that fails sends the traceback instead, and the page shows it over the
 last scene that built. ``--run out.dat`` also runs each deck that builds
 through SOFiSTiK, cancels a run the next save overtakes, and shows the
-verdict on the page. ``ROADMAP.md`` item 13 is the plan.
+verdict on the page. ``--results out.dat`` runs nothing, and shows on the page
+whether the results there are still those of the script. ``ROADMAP.md`` item 13
+is the plan.
 """
 
 from __future__ import annotations
@@ -73,6 +75,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Sequence
 
+from . import stamp
 from .alignment import Alignment, Height, Segment
 from .check import _params, _spec, advisories, check
 from .duct import Fix, Polygon, Reference, Spline, Unplaced, polygon, spline
@@ -3292,6 +3295,7 @@ def _work() -> int:
     try:
         deck = load(script)
         document = scene(deck, title=_name(script))
+        document["digest"] = stamp.digest(deck.render())
         if order["dat"] is not None:
             deck.write(order["dat"])
     except Exception as error:
@@ -3315,6 +3319,10 @@ class Live:
     scene. A build that fails cancels nothing: the deck still running is the
     last one that built. ``runner`` is :func:`bearskin.run.start`, or a
     stand-in for a test.
+
+    With ``results``, the ``.cdb`` or the ``.dat`` of a run made elsewhere,
+    ``verdict`` says whether it still holds the results of the script. It
+    follows a save and a run alike.
     """
 
     def __init__(
@@ -3324,6 +3332,7 @@ class Live:
         title: str = "",
         run: str | Path | None = None,
         runner: Callable[..., Any] = start,
+        results: str | Path | None = None,
     ) -> None:
         self.script = Path(script)
         self.title = title
@@ -3336,6 +3345,10 @@ class Live:
         self.runner = runner
         self.verdict: dict[str, Any] | None = None
         self.runs = 0
+        self.results = (
+            stamp.database_path(results).resolve() if results is not None else None
+        )
+        self._digest: str | None = None
         self._running: Any = None
         self._waiter: threading.Thread | None = None
         self._staging = tempfile.TemporaryDirectory(prefix="bearskin-view-")
@@ -3359,6 +3372,7 @@ class Live:
                 worker.close()
             worker = Worker()
         document, error = worker.build(self.script, staged)
+        self._digest = document.pop("digest", None) if document is not None else None
         with self.changed:
             if document is not None:
                 document["title"] = self.title
@@ -3368,6 +3382,19 @@ class Live:
             self.changed.notify_all()
         if document is not None and staged is not None:
             self._run(staged)
+        self._compare()
+
+    def _compare(self) -> None:
+        """Say whether the results are current, if that has changed."""
+        if self.results is None:
+            return
+        if self._digest is None:
+            found = stamp.Freshness("unknown", "The script does not build.")
+        else:
+            found = stamp.compare(self._digest, self.results)
+        verdict = {"state": found.state, "note": found.note}
+        if verdict != self.verdict:
+            self._verdict(verdict)
 
     def _run(self, staged: Path) -> None:
         assert self.target is not None
@@ -3440,6 +3467,7 @@ class Live:
             while not stop.wait(POLL):
                 now = snapshot(roots)
                 if now == seen:
+                    self._compare()  # a run elsewhere may have ended
                     continue
                 # Wait for the files to stop changing, so one save is one rebuild.
                 while not stop.wait(SETTLE):
@@ -3513,12 +3541,14 @@ def serve(
     port: int = 8765,
     browser: bool = True,
     run: str | Path | None = None,
+    results: str | Path | None = None,
 ) -> int:
     """Serve the page of ``script`` and rebuild it on every save. Blocks.
 
-    With ``run``, write each deck that builds there and run it.
+    With ``run``, write each deck that builds there and run it. With
+    ``results``, show whether the results there are still current.
     """
-    live = Live(script, title=_name(Path(script)), run=run)
+    live = Live(script, title=_name(Path(script)), run=run, results=results)
     stop = threading.Event()
     threading.Thread(target=_reporter, args=(live, stop), daemon=True).start()
     live.update()
@@ -3559,23 +3589,25 @@ def _reporter(live: Live, stop: threading.Event) -> None:
 
 
 def _report(live: Live) -> None:
-    stamp = time.strftime("%H:%M:%S")
+    now = time.strftime("%H:%M:%S")
     if live.error:
-        print(f"{stamp}  build failed: {live.error.splitlines()[-1]}", file=sys.stderr)
+        print(f"{now}  build failed: {live.error.splitlines()[-1]}", file=sys.stderr)
     else:
-        print(f"{stamp}  {_counts(live.document)}")
+        print(f"{now}  {_counts(live.document)}")
 
 
 def _report_run(verdict: dict[str, Any]) -> None:
-    stamp = time.strftime("%H:%M:%S")
+    now = time.strftime("%H:%M:%S")
     if verdict["state"] == "running":
-        print(f"{stamp}  running {verdict['deck']}")
+        print(f"{now}  running {verdict['deck']}")
     elif verdict["state"] == "unavailable":
-        print(f"{stamp}  not run: {verdict['note']}")
+        print(f"{now}  not run: {verdict['note']}")
+    elif verdict["state"] in ("current", "stale", "unknown"):
+        print(f"{now}  results {verdict['state']}: {verdict['note']}")
     else:
         outcome = "ok" if verdict["ok"] else "failed"
         print(
-            f"{stamp}  {verdict['deck']}: {outcome} in {verdict['seconds']} s, "
+            f"{now}  {verdict['deck']}: {outcome} in {verdict['seconds']} s, "
             f"{verdict['errors']} errors, {verdict['warnings']} warnings"
         )
         for message in verdict["messages"]:
@@ -3639,9 +3671,14 @@ def main(argv: list[str] | None = None, *, prog: str = "python -m bearskin.view"
     parser.add_argument(
         "--no-browser", action="store_true", help="do not open a browser tab",
     )
-    parser.add_argument(
+    results = parser.add_mutually_exclusive_group()
+    results.add_argument(
         "--run", metavar="DAT",
         help="write each deck that builds to this file and run SOFiSTiK on it",
+    )
+    results.add_argument(
+        "--results", metavar="DAT",
+        help="run nothing; show whether the results of this file are out of date",
     )
     # The watch loop's build process: it reads its script from stdin.
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
@@ -3652,11 +3689,16 @@ def main(argv: list[str] | None = None, *, prog: str = "python -m bearskin.view"
     if args.script is None:
         parser.error("the following arguments are required: script")
     script = Path(args.script)
+    if args.results is not None and (args.summary or args.once is not None):
+        parser.error("--results needs the live page; leave out --once and --summary")
     if args.summary:
         print(summary(load(script), title=_name(script)))
         return 0
     if args.once is None:
-        return serve(script, port=args.port, browser=not args.no_browser, run=args.run)
+        return serve(
+            script, port=args.port, browser=not args.no_browser,
+            run=args.run, results=args.results,
+        )
     if args.run is not None:
         parser.error("--run needs the live page; leave out --once")
 

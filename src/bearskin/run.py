@@ -24,6 +24,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Iterable, Mapping, Sequence, TypeVar
 
+from . import stamp
+
 if TYPE_CHECKING:
     from .cdb import Database
 
@@ -292,6 +294,9 @@ def run(
     error (``sps -R``). Pass ``check=True`` to raise on failure. ``sources``,
     when given (e.g. from :meth:`~bearskin.emit.Deck.source_map`), maps
     1-based ``.dat`` line numbers to exact Python source locations.
+
+    A complete run that succeeds leaves a stamp beside the database, from
+    which :mod:`bearskin.stamp` tells whether the results are still current.
     """
     result = start(
         dat, sofistik=sofistik, version=version, urs=urs, cdb=cdb, echo=echo,
@@ -338,6 +343,18 @@ def start(
     positions = dat.with_suffix(".error_positions")
     positions.unlink(missing_ok=True)  # never read a previous run's messages
 
+    # Any run changes the database, so the old stamp goes first. A partial run
+    # leaves none: its database holds the results of more than one deck.
+    database = dat.with_suffix(".cdb")
+    if cdb is not None:
+        database = dat.parent / Path(cdb).with_suffix(".cdb").name
+    stamp.stamp_path(database).unlink(missing_ok=True)
+    partial = urs is not None or any(
+        arg.lower().startswith(("-urs", "-cdb")) for arg in extra_args
+    )
+    # Read before the run, in case the file is written again during it.
+    deck = None if partial else stamp.digest(dat.read_text(encoding="latin-1"))
+
     process = subprocess.Popen(
         argv,
         cwd=dat.parent,
@@ -347,7 +364,7 @@ def start(
         encoding="cp1252",
         errors="replace",
     )
-    return Running(dat, process, sources=sources)
+    return Running(dat, process, sources=sources, deck=deck, database=database)
 
 
 class Running:
@@ -359,11 +376,15 @@ class Running:
         process: subprocess.Popen[str],
         *,
         sources: Mapping[int, str] | None = None,
+        deck: str | None = None,
+        database: Path | None = None,
     ) -> None:
         self.dat = dat
         self.process = process
         self.cancelled = False
         self._sources = sources
+        self._deck = deck
+        self._database = database
 
     def cancel(self) -> None:
         """Stop the run, and every program block it started.
@@ -405,7 +426,7 @@ class Running:
             messages.extend(_licence_problem(stdout or _read_protocol(dat), dat))
         _attach_sources(messages, dat, sources=self._sources)
 
-        return Result(
+        result = Result(
             dat=dat,
             returncode=self.process.returncode,
             stdout=stdout,
@@ -416,6 +437,11 @@ class Running:
                 if dat.with_suffix(suffix).is_file()
             },
         )
+        database = self._database
+        if (result.ok and not self.cancelled and self._deck is not None
+                and database is not None and database.is_file()):
+            stamp.write(self._deck, database)
+        return result
 
 
 def _read_messages(positions: Path, stdout: str, dat: Path) -> list[Message]:

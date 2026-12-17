@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Mapping, Sequence
@@ -33,6 +34,7 @@ from .layout import (
 )
 
 if TYPE_CHECKING:
+    from ..cdb import Database
     from ..check import Problem
     from ..emit import Node
     from ..run import Result
@@ -462,6 +464,26 @@ class ModelCore:
             extra_args=extra_args,
             sources=built.source_map(),
         )
+
+    def database(self, path: str | Path, *, install: Path | None = None) -> "Database":
+        """Open the results of an earlier run, for :mod:`bearskin.cdb`::
+
+            with model.database("out.dat") as db:
+                forces = db.beam_forces(dead)
+
+        ``path`` is the ``.cdb``, or the ``.dat`` it was made from. Warns with
+        :class:`~bearskin.stamp.StaleResults` unless the database is known to
+        hold the results of this model as it is now. See :mod:`bearskin.stamp`.
+        """
+        from ..cdb import Database
+        from ..stamp import StaleResults, compare, database_path, digest
+
+        cdb = database_path(path)
+        found = compare(digest(self.deck().render()), cdb)
+        database = Database(cdb, install=install)
+        if found.state != "current":
+            warnings.warn(found.note, StaleResults, stacklevel=2)
+        return database
 
     def _placed(self) -> list[Entry]:
         """The declarations, with what only the complete model can say.

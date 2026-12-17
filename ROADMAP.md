@@ -498,6 +498,10 @@ builds there and runs it; a save before the run ends cancels it, through
 `run.start()` and `Running.cancel()`, which stops `sps.exe` and the program
 it started. The verdict arrives on the page as its own event, so a run that
 ends does not redraw the scene. A build that fails cancels nothing.
+`--results out.dat` runs nothing and says whether the results there are out of
+date, by comparing a digest of the deck with the stamp the run left
+(`bearskin.stamp`). Results drawn in the viewer, if they come, need it first:
+old results on new geometry look right.
 SOFiMSHA elements given directly are drawn as well: `QUAD` as faces, `BRIC`
 as the outer faces of each group, their group read off the `GRP` mode or the
 element number over `GDIV`. A spring is a zigzag along its axis, coloured by
