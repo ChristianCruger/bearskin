@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -10,7 +11,7 @@ import pytest
 
 from bearskin import stamp
 from bearskin.emit import Deck, Record
-from bearskin.run import Running, SofistikNotFound, find_sofistik, run
+from bearskin.run import Result, Running, SofistikNotFound, find_sofistik, run
 
 try:
     find_sofistik()
@@ -68,8 +69,6 @@ def test_what_the_stamp_cannot_say_is_unknown(tmp_path):
 
 
 def _finished(code: int, dat: Path, deck: str | None) -> Running:
-    import subprocess
-
     process = subprocess.Popen(
         [sys.executable, "-c", f"raise SystemExit({code})"],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
@@ -112,6 +111,80 @@ def test_a_run_that_does_not_complete_still_names_its_script(tmp_path):
     assert "on record" in stamp.compare("digest", cdb).note
 
 
+SPS = """
+import pathlib, sys
+args = sys.argv[1:]
+if "-Q" not in args:
+    name = next((a[5:] for a in args if a.startswith("-cdb:")), args[-1])
+    path = pathlib.Path(name).with_suffix(".cdb")
+    path.write_bytes((path.read_bytes() if path.is_file() else b"") + b"results")
+"""
+
+
+@pytest.fixture
+def sps(tmp_path, monkeypatch):
+    """Runs through ``start`` with a stand-in that only writes the database."""
+    real = subprocess.Popen
+    monkeypatch.setattr(
+        subprocess, "Popen",
+        lambda argv, **kwargs: real([sys.executable, "-c", SPS, *argv[1:]], **kwargs),
+    )
+    (tmp_path / "out.dat").write_text(_deck())
+
+    def go(**kwargs) -> Result:
+        return run(tmp_path / "out.dat", sofistik="sps", script=tmp_path / "m.py", **kwargs)
+
+    return go
+
+
+def _state(folder: Path, name: str = "out") -> str:
+    return stamp.compare(stamp.digest(_deck()), folder / f"{name}.cdb").state
+
+
+def test_a_run_stamps_the_database_it_wrote(tmp_path, sps):
+    assert sps().ok and _state(tmp_path) == "current"
+    # SOFiSTiK too takes what follows the last dot for an extension.
+    sps(cdb="case_1.5")
+    assert _state(tmp_path, "case_1") == "current"
+    assert stamp.find(tmp_path / "m.py", "m", [tmp_path]) == [
+        tmp_path / "case_1.cdb", tmp_path / "out.cdb",
+    ]
+
+
+@pytest.mark.parametrize("partial", [
+    {"urs": 2}, {"extra_args": ["-URS:2"]}, {"extra_args": ["-Q"]},
+])
+def test_a_run_that_is_not_complete_voids_the_stamp(tmp_path, sps, partial):
+    sps()
+    sps(**partial)
+    assert _state(tmp_path) == "unknown"
+
+
+def test_a_stamp_that_cannot_be_written_does_not_fail_the_run(tmp_path, sps):
+    stamp.stamp_path(tmp_path / "out.cdb").mkdir()
+    with pytest.warns(UserWarning, match="cannot be stamped"):
+        assert sps().ok
+    assert _state(tmp_path) == "unknown"
+
+
+def test_a_path_that_is_no_file_is_unknown():
+    assert stamp.compare("digest", Path(Path.cwd().anchor)).state == "unknown"
+
+
+def test_a_stamp_read_while_it_is_written_is_read_again(tmp_path, monkeypatch):
+    cdb, script = tmp_path / "out.cdb", tmp_path / "m.py"
+    cdb.write_bytes(b"results")
+    stamp.write("digest", cdb, script)
+    path = stamp.stamp_path(cdb)
+    whole = path.read_text()
+    # The writer finishes while the reader waits.
+    monkeypatch.setattr(stamp.time, "sleep", lambda seconds: path.write_text(whole))
+    path.write_text("")
+    assert stamp.find(script, "m", [tmp_path]) == [cdb]
+    path.write_text(whole[:20])
+    assert stamp.compare("digest", cdb).state == "current"
+
+
 @needs_sofistik
 def test_a_model_opens_its_own_results_and_warns_about_old_ones(tmp_path, recwarn):
     from bearskin.model import Model
@@ -140,6 +213,14 @@ def test_a_model_opens_its_own_results_and_warns_about_old_ones(tmp_path, recwar
 
     with pytest.warns(stamp.StaleResults, match="has changed since the run"):
         build(20.0).database(dat).close()
+
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", stamp.StaleResults)
+        with pytest.raises(stamp.StaleResults):
+            build(20.0).database(dat)
+    build(10.0).database(dat).close()  # the refused one was closed again
 
     assert run(dat, echo=False, urs=2).returncode == 0
     with pytest.warns(stamp.StaleResults, match="on record"):

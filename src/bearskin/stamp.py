@@ -20,9 +20,10 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, Literal
+from typing import Any, Iterable, Literal
 
 #: Written beside the database, in place of its ``.cdb``.
 SUFFIX = ".cdb_stamp"
@@ -81,10 +82,10 @@ def write(deck: str | None, cdb: Path, script: Path | None = None) -> None:
     ``deck=None`` records that nothing vouches for the database, which is how
     a run that has started, failed or was partial leaves it.
     """
-    size, time = _identity(cdb) if deck is not None else (0, 0)
+    size, mtime = (identity(cdb) if deck is not None else None) or (0, 0)
     stamp_path(cdb).write_text(
         json.dumps({
-            "deck": deck, "size": size, "mtime_ns": time,
+            "deck": deck, "size": size, "mtime_ns": mtime,
             "script": None if script is None else str(script.resolve()),
         }) + "\n",
         encoding="utf-8",
@@ -111,27 +112,35 @@ def find(script: Path, name: str, folders: Iterable[Path]) -> list[Path]:
 
 def _script(path: Path) -> Path | None:
     try:
-        return Path(json.loads(path.read_text(encoding="utf-8"))["script"])
+        return Path(_read(path)["script"])
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
 
+def _read(path: Path) -> Any:
+    """The stamp, read again if it was caught half written."""
+    for pause in (0.01, 0.02):
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            raise
+        except (OSError, ValueError):
+            time.sleep(pause)
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 def _time(cdb: Path) -> int:
-    try:
-        return cdb.stat().st_mtime_ns
-    except OSError:
-        return 0
+    return (identity(cdb) or (0, 0))[1]
 
 
 def compare(deck: str, cdb: str | Path) -> Freshness:
     """Whether ``cdb`` holds the results of the deck with this digest."""
     cdb = database_path(cdb)
-    try:
-        identity = _identity(cdb)
-    except OSError:
+    now = identity(cdb)
+    if now is None:
         return Freshness("unknown", f"There is no {cdb.name}. Run the model.")
     try:
-        stamp = json.loads(stamp_path(cdb).read_text(encoding="utf-8"))
+        stamp = _read(stamp_path(cdb))
         made_by, stamped = stamp["deck"], (stamp["size"], stamp["mtime_ns"])
     except FileNotFoundError:
         made_by, stamped = None, (0, 0)
@@ -141,7 +150,7 @@ def compare(deck: str, cdb: str | Path) -> Freshness:
         return Freshness(
             "unknown", f"No complete bearskin run is on record for {cdb.name}."
         )
-    if stamped != identity:
+    if stamped != now:
         return Freshness(
             "unknown", f"{cdb.name} has changed since bearskin last ran it."
         )
@@ -154,6 +163,12 @@ def compare(deck: str, cdb: str | Path) -> Freshness:
     return Freshness("current", f"{cdb.name} holds the results of this model.")
 
 
-def _identity(cdb: Path) -> tuple[int, int]:
-    stat = cdb.stat()
+def identity(cdb: Path) -> tuple[int, int] | None:
+    """The size and time of a database, or ``None`` if there is none."""
+    try:
+        if not cdb.is_file():
+            return None
+        stat = cdb.stat()
+    except OSError:
+        return None
     return stat.st_size, stat.st_mtime_ns

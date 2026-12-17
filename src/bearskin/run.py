@@ -20,6 +20,7 @@ import json
 import os
 import re
 import subprocess
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Iterable, Mapping, Sequence, TypeVar
@@ -352,7 +353,11 @@ def start(
     if cdb is not None:
         database = dat.parent / Path(cdb).with_suffix(".cdb").name
     script = script or stamp.running_script()
-    stamp.write(None, database, script)
+    before = stamp.identity(database)
+    try:
+        stamp.write(None, database, script)
+    except OSError:
+        pass  # the run changes the database, which voids the old stamp too
     partial = urs is not None or any(
         arg.lower().startswith(("-urs", "-cdb")) for arg in extra_args
     )
@@ -369,7 +374,7 @@ def start(
         errors="replace",
     )
     return Running(dat, process, sources=sources, deck=deck, database=database,
-                   script=script)
+                   script=script, before=before)
 
 
 class Running:
@@ -384,6 +389,7 @@ class Running:
         deck: str | None = None,
         database: Path | None = None,
         script: Path | None = None,
+        before: tuple[int, int] | None = None,
     ) -> None:
         self.dat = dat
         self.process = process
@@ -392,6 +398,7 @@ class Running:
         self._deck = deck
         self._database = database
         self._script = script
+        self._before = before
 
     def cancel(self) -> None:
         """Stop the run, and every program block it started.
@@ -445,9 +452,14 @@ class Running:
             },
         )
         database = self._database
+        # A run that left the database alone, by an sps option, made none of it.
         if (result.ok and not self.cancelled and self._deck is not None
-                and database is not None and database.is_file()):
-            stamp.write(self._deck, database, self._script)
+                and database is not None
+                and stamp.identity(database) not in (None, self._before)):
+            try:
+                stamp.write(self._deck, database, self._script)
+            except OSError as error:
+                warnings.warn(f"the results cannot be stamped: {error}", stacklevel=2)
         return result
 
 

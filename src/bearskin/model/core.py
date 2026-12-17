@@ -484,7 +484,11 @@ class ModelCore:
         found = compare(digest(self.deck().render()), cdb)
         database = Database(cdb, install=install)
         if found.state != "current":
-            warnings.warn(found.note, StaleResults, stacklevel=2)
+            try:
+                warnings.warn(found.note, StaleResults, stacklevel=2)
+            except StaleResults:  # a filter made it an error
+                database.close()
+                raise
         return database
 
     def _placed(self) -> list[Entry]:

@@ -589,6 +589,18 @@ def test_the_page_says_when_the_results_are_out_of_date(tmp_path):
         watcher.join(30)
 
 
+def test_a_folder_model_finds_results_named_after_the_folder(tmp_path):
+    folder = tmp_path / "bridge"
+    folder.mkdir()
+    main_py = folder / "main.py"
+    main_py.write_text(_script(tmp_path).read_text(encoding="utf-8"), encoding="utf-8")
+    (folder / "bridge.cdb").write_bytes(b"results")  # run in SOFiSTiK: no stamp
+    for script in (folder, main_py):
+        live = Live(script)
+        live.update()
+        assert live.verdict is not None and "bridge.cdb" in live.verdict["note"]
+
+
 def test_results_anywhere_else_are_named(tmp_path):
     live = Live(_script(tmp_path), results=tmp_path / "elsewhere" / "out.dat")
     live.update()

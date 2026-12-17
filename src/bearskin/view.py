@@ -3388,10 +3388,16 @@ class Live:
         """Say whether the results are current, if that has changed."""
         if self.target is not None:
             return  # the verdict is that of the run
-        databases = [self.results] if self.results else stamp.find(
-            _source(self.script), _name(self.script.resolve()),
-            [_source(self.script).parent, Path.cwd()],
-        )
+        source = _source(self.script)
+        # bearskin run names the results of a folder after the folder.
+        resolved = source.resolve()
+        name = resolved.parent.name if source.name == "main.py" else resolved.stem
+        try:
+            databases = [self.results] if self.results else stamp.find(
+                source, name, [source.parent, Path.cwd()],
+            )
+        except OSError:
+            return  # a folder that cannot be listed now; the next poll asks again
         if not databases:
             if self.verdict is None:
                 return  # never run, so nothing can be out of date
