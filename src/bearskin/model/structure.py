@@ -455,34 +455,48 @@ _SKETCH_DECIMALS = 6
 
 
 class Sketch:
-    """One structural point per position, one structural line per edge.
+    """A memory of points and lines, so that areas that touch are joined.
 
-    Two areas are joined only where they share a structural line. Two lines
-    at the same place are two edges, and the mesh is cut between them with no
-    error. A sketch declares a point or a line the first time it is asked
-    for, and returns the same handle after that, so areas can be given as
-    polygons of corners and still be joined::
+    SOFiSTiK joins two areas only if both name the same structural line at
+    their common edge. Two lines at the same place are not enough: the areas
+    look joined, but there is a cut between them, and no error says so.
+
+    Take two slab panels, side by side::
+
+        d ------ c ------ f
+        |        |        |
+        |  left  | right  |
+        |        |        |
+        a ------ b ------ e
+
+    Both have the edge from b to c, and it must be one line. Give the sketch
+    the corners of each panel, and it is::
+
+        a, b, c, d = Point(0, 0), Point(5, 0), Point(5, 5), Point(0, 5)
+        e, f = Point(9, 0), Point(9, 5)
 
         sketch = model.sketch()
-        a, b, c, d = Point(0, 0), Point(5, 0), Point(5, 5), Point(0, 5)
         model.area(boundary=sketch.loop([a, b, c, d]), thickness=300)
-        e, f = Point(9, 0), Point(9, 5)
         model.area(boundary=sketch.loop([b, e, f, c]), thickness=300)
 
-    The line from b to c is declared once, and bounds both.
+    The sketch remembers every point and line it makes. When the second panel
+    asks for the edge from b to c, it gets the line the first one made.
 
-    A position is a :class:`Point`, or the :class:`PointRef` of a point that
-    exists. Two positions within a micrometre along each axis are the same one. The
-    coordinates must be plain numbers, because the sketch compares them.
+    Use it when two or more areas touch. One area, or a model of beams, does
+    not need it.
 
-    It knows only what is asked of it:
+    A corner is a :class:`Point` with plain numbers, or the :class:`PointRef`
+    of a point that exists. Two positions within a micrometre along each axis
+    are the same one.
 
-    * A point or a line declared with :meth:`Model.point` or
-      :meth:`Model.line` is not found by its position. Pass the ``PointRef``.
+    What it does not do:
+
+    * It does not find a point or a line made with :meth:`Model.point` or
+      :meth:`Model.line`. To use such a point, pass its ``PointRef``.
     * It does not cut a line at a point that lies on it. Where one area has a
       corner in the middle of another area's edge, name that corner in both.
-    * Inside :meth:`Model.coordinates` the same numbers are another place, so
-      take a new sketch there.
+    * It does not know about :meth:`Model.coordinates`, where the same numbers
+      are another place. Take a new sketch there.
     """
 
     def __init__(self, model: "Structure") -> None:
@@ -879,11 +893,12 @@ class Structure(ModelCore):
         return ref
 
     def sketch(self) -> Sketch:
-        """A sketch: geometry by position, with the edges of areas shared.
+        """Start a sketch, which joins areas that touch.
 
-        Use it for areas that touch. ``sketch.loop([a, b, c, d])`` returns
-        the boundary of one polygon, and declares only the points and the
-        lines that no polygon before it has. See :class:`Sketch`.
+        Two areas are joined only if they share the line at their common
+        edge. Give the corners of each area to ``sketch.loop([a, b, c, d])``,
+        and pass what it returns as ``boundary=``: an edge that an earlier
+        area made is used again, not made twice. See :class:`Sketch`.
         """
         return Sketch(self)
 
