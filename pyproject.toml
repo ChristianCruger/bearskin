@@ -52,6 +52,9 @@ bearskin = ["view.html", "modules/__init__.py"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "slow: runs SOFiSTiK; leave these out with -m \"not slow\"",
+]
 
 [tool.mypy]
 files = ["src", "tests", "examples"]

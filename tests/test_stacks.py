@@ -278,6 +278,7 @@ def cantilever(tmp_path_factory):
     return example, result.cdb
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("group", ["RIGHT_HANDED", "LEFT_HANDED"])
 def test_the_gauss_points_are_in_the_order_that_fits_the_nodal_stresses(cantilever, group):
     # Each of the 48 ways to lay the eight values on the eight points,
@@ -319,6 +320,7 @@ def test_the_gauss_points_are_in_the_order_that_fits_the_nodal_stresses(cantilev
     assert np.allclose(best, GAUSS_POINTS)
 
 
+@pytest.mark.slow
 def test_every_cell_of_the_cantilever_carries_its_statics(cantilever):
     # Fixed at x = 0, P down at the free end: mxx = -P (L - x) / B, hogging,
     # vx = P / B, and nothing else. The Gauss-point integral keeps
@@ -352,6 +354,7 @@ def test_every_cell_of_the_cantilever_carries_its_statics(cantilever):
     assert right.forces == pytest.approx(left.forces, abs=1e-6 * load)
 
 
+@pytest.mark.slow
 def test_a_stack_refuses_a_handle_that_is_not_a_load_case(cantilever):
     from bearskin.cdb import Database
     from bearskin.model import Model
@@ -380,6 +383,7 @@ def volume_beam(tmp_path_factory):
     return example, result.cdb
 
 
+@pytest.mark.slow
 def test_a_beam_of_bricks_stored_on_their_side_carries_its_statics(volume_beam):
     # The hexahedral beam of volume_beam.py is stored with corner 1 to 5
     # across the beam, so its vertical is xi, not zeta. Its tetrahedral twin

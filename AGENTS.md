@@ -18,7 +18,8 @@ Never parse CADINP. Python is the source of truth; `.dat` is build output.
 pip install -e ".[dev]"                       # examples import the installed package
 python -m bearskin.generate                   # required once; layer 2 is not committed
 
-pytest                                        # whole suite
+pytest                                        # whole suite; runs SOFiSTiK, about 35 minutes
+pytest -m "not slow"                          # without the tests that run SOFiSTiK
 pytest tests/test_emit.py -q                  # one file
 pytest -k design_positions -q                 # one test by name
 

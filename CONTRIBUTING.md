@@ -44,7 +44,8 @@ tested on a machine with an installation.
 
 ## Before you open a pull request
 
-- Run `pytest` and `mypy`. Both must pass. `mypy` covers `src`, `tests` and
+- Run `pytest` and `mypy`. Both must pass. While you work,
+  `pytest -m "not slow"` leaves out the tests that run SOFiSTiK. `mypy` covers `src`, `tests` and
   `examples`.
 - After a change to layer 1 or layer 2, run `tests/test_continuous_beam.py`
   (byte-exact). After a change to `bearskin.model`, also run
