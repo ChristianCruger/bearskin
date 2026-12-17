@@ -17,6 +17,7 @@ from typing import (
     Sequence,
     TypeAlias,
     TypeVar,
+    overload,
 )
 
 from ..settings import (
@@ -371,9 +372,6 @@ def brick_box(
         raise ValueError(f'order names x, y and z once each, as "xyz", not {order!r}')
     low = {"x": start.x, "y": start.y, "z": start.z}
     high = {"x": end.x, "y": end.y, "z": end.z}
-    for axis in "xyz":
-        if low[axis] == high[axis]:
-            raise ValueError(f"the box has no extent along {axis}: {start} to {end}")
     counts = dict(zip("xyz", divisions, strict=True))
     corners = [
         Point(**{
@@ -381,9 +379,13 @@ def brick_box(
         })
         for offsets in _CELL_CORNERS
     ]
-    return brick_grid(
+    grid = brick_grid(
         corners, (counts[order[0]], counts[order[1]], counts[order[2]])
     )
+    for axis in "xyz":
+        if low[axis] == high[axis]:
+            raise ValueError(f"the box has no extent along {axis}: {start} to {end}")
+    return grid
 
 
 # --------------------------------------------------------------------------
@@ -624,7 +626,7 @@ Index = TypeVar("Index", GridIndex, GridCell)
 
 #: How near a coordinate has to be to count as the one asked for, in metres.
 #: Grid coordinates are rounded to the nanometre, so 0.8 / 6 is not exact.
-_SAME_PLACE = 1e-6
+_SAME_PLACE = 1e-8
 
 
 @dataclass(frozen=True, eq=False)
@@ -665,7 +667,7 @@ class NodeGrid(Mapping[Index, NodeRef]):
             patch = nodes.select(x=WIDTH, y=(0.4, 0.6), z=(-0.20, -0.05))
 
         A selection that finds no node raises ``ValueError``, because a load
-        or a support on nothing is a mistake the deck does not show.
+        on nothing is a mistake the deck does not show.
         """
         wanted = [_span(name, value) for name, value in (("x", x), ("y", y), ("z", z))]
         coordinates: Mapping[Any, tuple[float, float, float]] = self.grid.coordinates
@@ -696,6 +698,8 @@ def _cells_within(grid: QuadGrid, x: "Zone | None", y: "Zone | None") -> list[An
     """The cells of grid inside two ranges, none of them cut by an end."""
     sides = []
     for name, value, axis in (("x", x, grid.xs), ("y", y, grid.ys)):
+        if value is not None and not isinstance(value, (tuple, list)):
+            raise TypeError(f"{name} is a range (low, high) of elements, not {value!r}")
         low, high = _span(name, value)
         for bound in (low, high):
             if axis[0] < bound < axis[-1] and all(
@@ -845,27 +849,51 @@ class Elements(ModelCore):
         )
         return ref
 
+    @overload
+    def nodes(
+        self,
+        grid: BrickGrid,
+        *,
+        fix: "Callable[[float, float, float], Support | None] | None" = None,
+        caption: str | None = "Nodes",
+        **extra: Any,
+    ) -> "NodeGrid[GridIndex]": ...
+
+    @overload
+    def nodes(
+        self,
+        grid: QuadGrid,
+        *,
+        fix: "Callable[[float, float, float], Support | None] | None" = None,
+        caption: str | None = "Nodes",
+        **extra: Any,
+    ) -> "NodeGrid[GridCell]": ...
+
     def nodes(
         self,
         grid: "BrickGrid | QuadGrid",
         *,
-        fix: "Callable[[Point], Support | None] | None" = None,
+        fix: "Callable[[float, float, float], Support | None] | None" = None,
         caption: str | None = "Nodes",
         **extra: Any,
     ) -> "NodeGrid[Any]":
         """Define every node of a grid, and return them by index and position.
 
         grid comes from :func:`brick_box`, :func:`brick_grid` or
-        :func:`quad_grid`. The nodes are numbered in its order, k fastest::
+        :func:`quad_grid`. The nodes are numbered in its order, the last
+        index fastest::
 
-            nodes = model.nodes(grid, fix=lambda p: "fixed" if p.z == 0 else None)
+            nodes = model.nodes(
+                grid, fix=lambda x, y, z: "fixed" if z == 0 else None
+            )
             model.bricks(nodes, material=concrete)
             case.node_load(nodes.select(x=LENGTH), "gravity", 10)
 
         fix
-            A function that takes the position of a node, a :class:`Point` in
-            metres, and returns its support as :meth:`node` takes it, or
-            ``None`` for a free node.
+            A function that takes the x, y and z of a node, in metres, and
+            returns its support as :meth:`node` takes it, or ``None`` for a
+            free node. The numbers are rounded to the nanometre, so compare
+            with a tolerance where a coordinate is not a round one.
 
         extra is given to every node. Elements follow with :meth:`bricks` or
         :meth:`quads`, in one or more groups over the same nodes.
@@ -873,14 +901,14 @@ class Elements(ModelCore):
         if fix is not None and not callable(fix):
             raise TypeError(
                 "fix is a function of the node's position, such as "
-                f'lambda p: "fixed" if p.z == 0 else None, not {fix!r}'
+                f'lambda x, y, z: "fixed" if z == 0 else None, not {fix!r}'
             )
-        points: Mapping[Any, Point] = grid.points
+        coordinates: Mapping[Any, tuple[float, float, float]] = grid.coordinates
         return NodeGrid(grid, {
             at: self.node(
-                point, fix=fix(point) if fix else None, caption=caption, **extra
+                Point(*xyz), fix=fix(*xyz) if fix else None, caption=caption, **extra
             )
-            for at, point in points.items()
+            for at, xyz in coordinates.items()
         })
 
     def beam_element(
@@ -1109,6 +1137,8 @@ class Elements(ModelCore):
         element, as :meth:`quad` takes them; thickness is in millimetres.
         The grid's normal sets the direction of local z.
         """
+        if not isinstance(nodes, NodeGrid):
+            raise TypeError("give what model.nodes(grid) returned, not the grid itself")
         if not isinstance(nodes.grid, QuadGrid):
             raise TypeError("these are the nodes of a brick grid; call bricks()")
         return [
@@ -1138,6 +1168,8 @@ class Elements(ModelCore):
         nodes is what :meth:`nodes` returned for the grid. material and
         extra are given to every element, as :meth:`brick` takes them.
         """
+        if not isinstance(nodes, NodeGrid):
+            raise TypeError("give what model.nodes(grid) returned, not the grid itself")
         if not isinstance(nodes.grid, BrickGrid):
             raise TypeError("these are the nodes of a quad grid; call quads()")
         return [

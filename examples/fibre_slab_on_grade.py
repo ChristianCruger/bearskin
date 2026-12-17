@@ -107,11 +107,11 @@ def build() -> Model:
 
     # The two planes of symmetry: no displacement across them, and no
     # rotation about the axis that lies in them.
-    def symmetry(point: Point) -> list[str] | None:
+    def symmetry(x: float, y: float, z: float) -> list[str] | None:
         fix: list[str] = []
-        if point.x == 0:
+        if x == 0:
             fix += ["ux", "ry", "rz"]
-        if point.y == 0:
+        if y == 0:
             fix += ["uy", "rx", "rz"]
         return sorted(set(fix)) or None
 

@@ -96,7 +96,7 @@ def test_a_selection_of_nothing_raises():
 def test_the_support_is_a_function_of_the_position():
     model = _model()
     model.nodes(quad_grid([0, 1], [0, 1]),
-                fix=lambda p: "pinned" if p.x == 0 else None)
+                fix=lambda x, y, z: "pinned" if x < 0.5 else None)
     fixed = [line for line in body(model, "SOFIMSHA") if "FIX" in line]
     assert len(fixed) == 2 and all(" X 0.0 " in line for line in fixed)
 
@@ -129,6 +129,27 @@ def test_a_range_that_cuts_an_element_raises():
         model.quads(nodes, x=(0, 1.5))
     with pytest.raises(ValueError, match="no element"):
         model.quads(nodes, y=(5, 6))
+    with pytest.raises(ValueError, match="low to high"):
+        model.quads(nodes, x=(2, 0))
+    with pytest.raises(TypeError, match="range"):
+        model.quads(nodes, x=1)  # type: ignore[arg-type]
+
+
+def test_a_range_takes_both_axes_and_a_rounded_node_line():
+    lines = [0.8 * i / 6 for i in range(7)]
+    model = _model()
+    nodes = model.nodes(quad_grid([round(x, 9) for x in lines], [0, 1, 2]))
+    assert len(model.quads(nodes, x=(lines[1], lines[4]), y=(1, 2))) == 3
+
+
+def test_the_normal_reaches_the_corners_of_the_record():
+    model = _model()
+    nodes = model.nodes(quad_grid([0, 1], [0, 1], normal="-z"))
+    model.quads(nodes)
+    (quad,) = [line for line in body(model, "SOFIMSHA") if line.startswith("QUAD")]
+    assert quad.split()[2:6] == [
+        str(nodes[at].no) for at in ((0, 0), (1, 0), (1, 1), (0, 1))
+    ]
 
 
 def test_bricks_fill_the_grid():
@@ -142,6 +163,8 @@ def test_each_grid_has_its_own_kind_of_element():
     plane = model.nodes(quad_grid([0, 1], [0, 1]))
     solid = model.nodes(brick_box(Point(0, 0, 0), Point(1, 1, 1), (1, 1, 1)))
     with pytest.raises(TypeError, match=r"call quads\(\)"):
-        model.bricks(plane)
+        model.bricks(plane)  # type: ignore[arg-type]
     with pytest.raises(TypeError, match=r"call bricks\(\)"):
-        model.quads(solid)
+        model.quads(solid)  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="not the grid itself"):
+        model.quads(plane.grid)  # type: ignore[arg-type]

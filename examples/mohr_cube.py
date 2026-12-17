@@ -66,12 +66,12 @@ def build() -> Model:
     # A smooth base: every base node is held vertically and free to slide,
     # and two of them hold just enough to stop the cube moving as a body.
     # The sides are free, so nothing confines the soil.
-    def support(point: Point) -> list[str] | None:
-        if point.z != 0:
+    def support(x: float, y: float, z: float) -> list[str] | None:
+        if z != 0:
             return None
-        if point.x == 0 and point.y == 0:
+        if x == 0 and y == 0:
             return ["ux", "uy", "uz"]
-        if point.y == 0:
+        if y == 0:
             return ["uy", "uz"]
         return ["uz"]
 

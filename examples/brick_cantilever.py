@@ -83,7 +83,7 @@ def build() -> Model:
     ):
         grid = brick_box(Point(0, y0, 0), Point(LENGTH, y0 + WIDTH, THICKNESS),
                          DIVISIONS, order=order)
-        nodes = model.nodes(grid, fix=lambda p: "fixed" if p.x == 0 else None)
+        nodes = model.nodes(grid, fix=lambda x, y, z: "fixed" if x == 0 else None)
         model.element_group(group)
         model.bricks(nodes, material=concrete)
         end = nodes.select(x=LENGTH)

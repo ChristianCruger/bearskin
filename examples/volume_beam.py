@@ -175,12 +175,12 @@ def build() -> Model:
                      DIVISIONS, order="zxy")
 
     # Held along the mid-height line of each end face, as beam 10 is.
-    def held(point: Point) -> Support | None:
-        if point.z != -DEPTH / 2:
+    def held(x: float, y: float, z: float) -> Support | None:
+        if z != -DEPTH / 2:
             return None
-        if point.x == 0:
+        if x == 0:
             return "pinned"
-        return ["uz"] if point.x == SPAN else None
+        return ["uz"] if x == SPAN else None
 
     with model.numbers_from(node=BRICK_NODES):
         nodes = model.nodes(grid, fix=held)

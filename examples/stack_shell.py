@@ -83,12 +83,12 @@ def _cases(model: Model) -> dict[int, LoadCase]:
     }
 
 
-def _clamped(slab: str) -> Callable[[Point], Support | None]:
+def _clamped(slab: str) -> Callable[[float, float, float], Support | None]:
     """The support of the slab's nodes: fixed where the slab starts."""
     x0, y0 = ORIGINS[slab]
     if slab == "x":
-        return lambda p: "fixed" if p.x == x0 else None
-    return lambda p: "fixed" if p.y == y0 else None
+        return lambda x, y, z: "fixed" if x == x0 else None
+    return lambda x, y, z: "fixed" if y == y0 else None
 
 
 def _load(cases: dict[int, LoadCase], slab: str, nodes: NodeGrid) -> None:

@@ -88,7 +88,7 @@ def build() -> Model:
     # x, which the order keeps.
     grid = brick_box(Point(0, 0, 0), Point(WIDTH, WIDTH, -DEPTH), DIVISIONS,
                      order="yxz")
-    nodes = model.nodes(grid, fix=lambda p: "fixed" if p.z == 0 else None)
+    nodes = model.nodes(grid, fix=lambda x, y, z: "fixed" if z == 0 else None)
     model.element_group(1)
     model.bricks(nodes, material=concrete)
 
