@@ -158,6 +158,7 @@ Accessible as attributes on `model`:
 
 Open the results database with `with result.database() as db:` (install `pip install "bearskin[results]"` for pandas DataFrames):
 
+- **Results of an earlier run:** `with model.database("out.dat") as db:` opens them without running again, and warns with `StaleResults` when the model has changed since. `python -m bearskin.view my_model.py` shows the same on the live page, for results in the script's folder or the current one (`--results path/out.dat` for any other). Both compare the deck with the `.cdb_stamp` a complete bearskin run leaves beside the database; a run started in SOFiSTiK itself leaves none, so its results read as not verified.
 - **Overview & equilibrium:** `db.summary()` (no pandas required), `db.load_cases()` (reaction sums `rx, ry, rz`)
 - **Mesh & topology:** `db.nodes()`, `db.bricks()`, `db.nodes_on_point(pt)`, `db.beams_on_line(ln)`, `db.quads_in_area(ar)`
 - **Nodal results:** `db.displacements(case, at=...)`, `db.reactions(case, at=...)`, `db.nodal_stresses(case)`

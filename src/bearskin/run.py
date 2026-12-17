@@ -20,9 +20,12 @@ import json
 import os
 import re
 import subprocess
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Iterable, Mapping, Sequence, TypeVar
+
+from . import stamp
 
 if TYPE_CHECKING:
     from .cdb import Database
@@ -283,6 +286,7 @@ def run(
     check: bool = False,
     extra_args: Sequence[str] = (),
     sources: Mapping[int, str] | None = None,
+    script: Path | None = None,
 ) -> Result:
     """Run one ``.dat`` file through SOFiSTiK and collect its diagnostics.
 
@@ -292,11 +296,15 @@ def run(
     error (``sps -R``). Pass ``check=True`` to raise on failure. ``sources``,
     when given (e.g. from :meth:`~bearskin.emit.Deck.source_map`), maps
     1-based ``.dat`` line numbers to exact Python source locations.
+
+    A complete run that succeeds leaves a stamp beside the database, from
+    which :mod:`bearskin.stamp` tells whether the results are still current.
+    The stamp names ``script``, by default the one Python was started with.
     """
     result = start(
         dat, sofistik=sofistik, version=version, urs=urs, cdb=cdb, echo=echo,
         continue_on_error=continue_on_error, extra_args=extra_args,
-        sources=sources,
+        sources=sources, script=script,
     ).wait(timeout)
     return result.raise_for_status() if check else result
 
@@ -312,6 +320,7 @@ def start(
     continue_on_error: bool = False,
     extra_args: Sequence[str] = (),
     sources: Mapping[int, str] | None = None,
+    script: Path | None = None,
 ) -> "Running":
     """Start :func:`run` and return at once, with a handle to wait or cancel.
 
@@ -338,6 +347,23 @@ def start(
     positions = dat.with_suffix(".error_positions")
     positions.unlink(missing_ok=True)  # never read a previous run's messages
 
+    # Any run changes the database, so the old stamp is voided first. After a
+    # partial run it stays void: the results are of more than one deck.
+    database = dat.with_suffix(".cdb")
+    if cdb is not None:
+        database = dat.parent / Path(cdb).with_suffix(".cdb").name
+    script = script or stamp.running_script()
+    before = stamp.identity(database)
+    try:
+        stamp.write(None, database, script)
+    except OSError:
+        pass  # the run changes the database, which voids the old stamp too
+    partial = urs is not None or any(
+        arg.lower().startswith(("-urs", "-cdb")) for arg in extra_args
+    )
+    # Read before the run, in case the file is written again during it.
+    deck = None if partial else stamp.digest(dat.read_text(encoding="latin-1"))
+
     process = subprocess.Popen(
         argv,
         cwd=dat.parent,
@@ -347,7 +373,8 @@ def start(
         encoding="cp1252",
         errors="replace",
     )
-    return Running(dat, process, sources=sources)
+    return Running(dat, process, sources=sources, deck=deck, database=database,
+                   script=script, before=before)
 
 
 class Running:
@@ -359,11 +386,19 @@ class Running:
         process: subprocess.Popen[str],
         *,
         sources: Mapping[int, str] | None = None,
+        deck: str | None = None,
+        database: Path | None = None,
+        script: Path | None = None,
+        before: tuple[int, int] | None = None,
     ) -> None:
         self.dat = dat
         self.process = process
         self.cancelled = False
         self._sources = sources
+        self._deck = deck
+        self._database = database
+        self._script = script
+        self._before = before
 
     def cancel(self) -> None:
         """Stop the run, and every program block it started.
@@ -405,7 +440,7 @@ class Running:
             messages.extend(_licence_problem(stdout or _read_protocol(dat), dat))
         _attach_sources(messages, dat, sources=self._sources)
 
-        return Result(
+        result = Result(
             dat=dat,
             returncode=self.process.returncode,
             stdout=stdout,
@@ -416,6 +451,16 @@ class Running:
                 if dat.with_suffix(suffix).is_file()
             },
         )
+        database = self._database
+        # A run that left the database alone, by an sps option, made none of it.
+        if (result.ok and not self.cancelled and self._deck is not None
+                and database is not None
+                and stamp.identity(database) not in (None, self._before)):
+            try:
+                stamp.write(self._deck, database, self._script)
+            except OSError as error:
+                warnings.warn(f"the results cannot be stamped: {error}", stacklevel=2)
+        return result
 
 
 def _read_messages(positions: Path, stdout: str, dat: Path) -> list[Message]:

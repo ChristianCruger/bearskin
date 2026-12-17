@@ -235,7 +235,7 @@ button.live:focus-visible { outline: 2px solid var(--accent); outline-offset: 2p
     </div>
     <div class="tools">
       <span class="live" id="live" role="status" hidden></span>
-      <button class="live" id="run" type="button" title="The SOFiSTiK run: open the notes" hidden></button>
+      <button class="live" id="run" type="button" title="The SOFiSTiK run and its results: open the notes" hidden></button>
       <button id="fit" type="button" title="Show the whole model">Fit</button>
       <button id="sections-button" type="button" aria-pressed="true" title="Show or hide the cross sections" hidden>Sections</button>
       <button id="layers-button" type="button" aria-expanded="false" aria-controls="layers">Layers</button>
@@ -2085,11 +2085,18 @@ $("sections-button").addEventListener("click", () => {
   drawLayers();
 });
 
-// The verdict of the last SOFiSTiK run, when the server runs each deck.
+// The verdict of the last SOFiSTiK run, when the server runs each deck, or
+// whether the results of a run made elsewhere are still current.
+const FRESHNESS = {
+  current: ["results up to date", "ok"],
+  stale: ["results out of date", "failed"],
+  unknown: ["results not verified", "lost"],
+};
 let verdict = null;
 function drawRun() {
   const v = verdict;
   if (!v) return "";
+  if (FRESHNESS[v.state]) return `<h2>Results</h2><p>${escape(v.note)}</p>`;
   let body;
   if (v.state === "running") body = `<p class="hint">Running <code>${escape(v.deck)}</code>. A save before it ends cancels it.</p>`;
   else if (v.state === "unavailable") body = `<p class="hint">Not run: ${escape(v.note)}</p>`;
@@ -2102,7 +2109,8 @@ function runChip() {
   const v = verdict, chip = $("run");
   chip.hidden = !v;
   if (!v) return;
-  const [text, state] = v.state === "running" ? ["running", "running"]
+  const [text, state] = FRESHNESS[v.state] ? FRESHNESS[v.state]
+    : v.state === "running" ? ["running", "running"]
     : v.state === "unavailable" ? ["not run", "lost"]
     : v.ok ? [`run ok · ${v.warnings} warning${v.warnings === 1 ? "" : "s"}`, "ok"]
     : [`run failed · ${v.errors} error${v.errors === 1 ? "" : "s"}`, "failed"];

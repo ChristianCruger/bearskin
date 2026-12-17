@@ -14,6 +14,7 @@ produced them.
 from .check import CheckError, Problem, advisories, check, report
 from .emit import Blank, Block, Comment, Deck, Node, Record, align_comments
 from .run import Message, Result, SofistikError, SofistikNotFound, find_sofistik, run
+from .stamp import StaleResults
 from .values import Kw, Q, Raw, Str, Var, render_value
 
 __version__ = "0.2.0"
@@ -34,6 +35,7 @@ __all__ = [
     "Result",
     "SofistikError",
     "SofistikNotFound",
+    "StaleResults",
     "Str",
     "Var",
     "advisories",

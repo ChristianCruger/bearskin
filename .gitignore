@@ -19,6 +19,7 @@ out.dat
 *.plb
 *.erg
 *.error_positions
+*.cdb_stamp
 
 # SOFiSTiK example decks are not redistributed
 /tests/reference/*.dat
