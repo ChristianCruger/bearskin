@@ -35,8 +35,17 @@ from __future__ import annotations
 from typing import Callable
 
 from bearskin.cli import main
-from bearskin.model import LoadCase, Model, NodeRef, Point, brick_grid
+from bearskin.model import (
+    LoadCase,
+    Model,
+    NodeGrid,
+    Point,
+    brick_box,
+    graded_axis,
+    quad_grid,
+)
 from bearskin.run import Result, run
+from bearskin.settings import Support
 
 HEADER = "Two cantilever slabs, to compare the forces of solids and of shells."
 
@@ -61,15 +70,8 @@ SHEAR = 50.0       # kN, across the slab, in its plane
 BENDING, TWISTING, IN_PLANE = 1, 2, 3
 CASES = (BENDING, TWISTING, IN_PLANE)
 
-#: (along, across): the unit vectors of each slab in plan.
-_AXES = {"x": ((1.0, 0.0), (0.0, 1.0)), "y": ((0.0, 1.0), (1.0, 0.0))}
-
-
-def _plan(slab: str, s: float, t: float) -> tuple[float, float]:
-    """A point at s along the slab and t across it, in global x and y."""
-    (ax, ay), (bx, by) = _AXES[slab]
-    x0, y0 = ALONG_X if slab == "x" else ALONG_Y
-    return x0 + s * ax + t * bx, y0 + s * ay + t * by
+#: The corner of each slab nearest the origin.
+ORIGINS = {"x": ALONG_X, "y": ALONG_Y}
 
 
 def _cases(model: Model) -> dict[int, LoadCase]:
@@ -81,21 +83,33 @@ def _cases(model: Model) -> dict[int, LoadCase]:
     }
 
 
-def _load(
-    cases: dict[int, LoadCase], slab: str, end: list[NodeRef], edge: Callable[[NodeRef], float]
-) -> None:
-    """Load the free end: end are its nodes, edge(node) is -1 or +1 on the
-    two long edges and 0 between them."""
-    count = len(end)
-    cases[BENDING].node_load(end, "gravity", BEND / count)
-    edges = [n for n in end if edge(n)]
-    for node in edges:
-        # Down on the edge at +t, up on the edge at -t: a couple about the
-        # slab's axis, T = F x WIDTH with F on each edge.
-        cases[TWISTING].node_load(node, "gravity", edge(node) * TWIST / WIDTH / (len(edges) / 2))
-    along, across = ("global_x", "global_y") if slab == "x" else ("global_y", "global_x")
-    cases[IN_PLANE].node_load(end, along, PULL / count)
-    cases[IN_PLANE].node_load(end, across, SHEAR / count)
+def _clamped(slab: str) -> Callable[[float, float, float], Support | None]:
+    """The support of the slab's nodes: fixed where the slab starts."""
+    x0, y0 = ORIGINS[slab]
+    if slab == "x":
+        return lambda x, y, z: "fixed" if x == x0 else None
+    return lambda x, y, z: "fixed" if y == y0 else None
+
+
+def _load(cases: dict[int, LoadCase], slab: str, nodes: NodeGrid) -> None:
+    """Load the free end of one slab, on the nodes of its grid."""
+    x0, y0 = ORIGINS[slab]
+    if slab == "x":
+        end = nodes.select(x=x0 + LENGTH)
+        edges = [nodes.select(x=x0 + LENGTH, y=y) for y in (y0, y0 + WIDTH)]
+        along, across = "global_x", "global_y"
+    else:
+        end = nodes.select(y=y0 + LENGTH)
+        edges = [nodes.select(y=y0 + LENGTH, x=x) for x in (x0, x0 + WIDTH)]
+        along, across = "global_y", "global_x"
+    cases[BENDING].node_load(end, "gravity", BEND / len(end))
+    # Up on the first long edge, down on the second: a couple about the
+    # slab's axis, T = F x WIDTH with F on each edge.
+    for edge, sign in zip(edges, (-1, 1)):
+        for node in edge:
+            cases[TWISTING].node_load(node, "gravity", sign * TWIST / WIDTH / len(edge))
+    cases[IN_PLANE].node_load(end, along, PULL / len(end))
+    cases[IN_PLANE].node_load(end, across, SHEAR / len(end))
 
 
 def build() -> Model:
@@ -107,20 +121,18 @@ def build() -> Model:
     cases = _cases(model)
     m, n, k = DIVISIONS
     for group, slab in enumerate(("x", "y"), start=1):
-        # Corner 1 to 2 along the slab, 1 to 4 across it, 1 to 5 down.
-        plan = [_plan(slab, s, t) for s, t in ((0, 0), (LENGTH, 0), (LENGTH, WIDTH), (0, WIDTH))]
-        corners = [Point(x, y, 0) for x, y in plan] + [Point(x, y, THICKNESS) for x, y in plan]
-        grid = brick_grid(corners, (m, n, k))
-        nodes = {
-            at: model.node(point, fix="fixed" if at[0] == 0 else None)
-            for at, point in grid.points.items()
-        }
+        x0, y0 = ORIGINS[slab]
+        # The grid runs along the slab first, then across it, then down.
+        if slab == "x":
+            grid = brick_box(Point(x0, y0, 0), Point(x0 + LENGTH, y0 + WIDTH, THICKNESS),
+                             (m, n, k))
+        else:
+            grid = brick_box(Point(x0, y0, 0), Point(x0 + WIDTH, y0 + LENGTH, THICKNESS),
+                             (n, m, k), order="yxz")
+        nodes = model.nodes(grid, fix=_clamped(slab))
         model.element_group(group)
-        for cell in grid.cells():
-            model.brick([nodes[at] for at in cell], material=concrete)
-        end = [node for at, node in nodes.items() if at[0] == m]
-        across = {node: at[1] for at, node in nodes.items() if at[0] == m}
-        _load(cases, slab, end, lambda node: (across[node] == n) - (across[node] == 0))
+        model.bricks(nodes, material=concrete)
+        _load(cases, slab, nodes)
     model.analyse(list(cases.values()))
     return model
 
@@ -134,29 +146,20 @@ def build_shell() -> Model:
     cases = _cases(model)
     m, n, _ = DIVISIONS
     for group, slab in enumerate(("x", "y"), start=1):
-        nodes = {}
-        for i in range(m + 1):
-            for j in range(n + 1):
-                x, y = _plan(slab, LENGTH * i / m, WIDTH * j / n)
-                nodes[i, j] = model.node(
-                    x=round(x, 9), y=round(y, 9), z=THICKNESS / 2,
-                    fix="fixed" if i == 0 else None,
-                )
+        x0, y0 = ORIGINS[slab]
+        size_x, size_y = (LENGTH, WIDTH) if slab == "x" else (WIDTH, LENGTH)
+        count_x, count_y = (m, n) if slab == "x" else (n, m)
+        # normal="+z" gives every quad the global axes, whichever way its
+        # slab runs, so the forces of both slabs have the same names.
+        grid = quad_grid(
+            graded_axis(size_x, size=size_x / count_x, start=x0),
+            graded_axis(size_y, size=size_y / count_y, start=y0),
+            z=THICKNESS / 2, normal="+z",
+        )
+        nodes = model.nodes(grid, fix=_clamped(slab))
         model.element_group(group)
-        for i in range(m):
-            for j in range(n):
-                # Corner 1 to 2 along +Y and 1 to 4 along +X: then SOFiSTiK
-                # gives the quad the global axes. The other way round gives
-                # local y = -Y and z = -Z. Along x, i runs along +X and j
-                # along +Y; along y, the other way.
-                if slab == "x":
-                    ring = [nodes[i, j], nodes[i, j + 1], nodes[i + 1, j + 1], nodes[i + 1, j]]
-                else:
-                    ring = [nodes[i, j], nodes[i + 1, j], nodes[i + 1, j + 1], nodes[i, j + 1]]
-                model.quad(ring, material=concrete, thickness=THICKNESS * 1000)
-        end = [nodes[m, j] for j in range(n + 1)]
-        across = {nodes[m, j]: j for j in range(n + 1)}
-        _load(cases, slab, end, lambda node: (across[node] == n) - (across[node] == 0))
+        model.quads(nodes, material=concrete, thickness=THICKNESS * 1000)
+        _load(cases, slab, nodes)
     model.analyse(list(cases.values()))
     return model
 

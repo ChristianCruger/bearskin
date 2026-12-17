@@ -37,7 +37,15 @@ from __future__ import annotations
 from typing import Callable
 
 from bearskin.cli import main
-from bearskin.model import Model, Point, ShellCover, ShellLayer, thickness_factors
+from bearskin.model import (
+    Model,
+    Point,
+    ShellCover,
+    ShellLayer,
+    graded_axis,
+    quad_grid,
+    thickness_factors,
+)
 
 HEADER = """A footing on compression-only bedding with friction.
 One non-linear analysis per combination, enveloped and designed."""
@@ -157,26 +165,18 @@ def build() -> Model:
     concrete, steel = _materials(model)
 
     model.system("spatial", group_divisor=1000, gravity="+z")
-    columns, rows = round(LENGTH / STEP), round(WIDTH / STEP)
-    nodes = {
-        (i, j): model.node(i * STEP, j * STEP)
-        for j in range(rows + 1)
-        for i in range(columns + 1)
-    }
+    # Local z points down, into the soil.
+    grid = quad_grid(graded_axis(LENGTH, size=STEP), graded_axis(WIDTH, size=STEP),
+                     normal="+z")
+    nodes = model.nodes(grid)
     groups = {}
-    for no, title, side in ((1, "Plain", range(columns // 2)),
-                            (2, "Stiff", range(columns // 2, columns))):
+    for no, title, side in ((1, "Plain", (0, LENGTH / 2)),
+                            (2, "Stiff", (LENGTH / 2, LENGTH))):
         with model.element_group(no, title=title) as group:
             groups[no] = group
-            for j in range(rows):
-                for i in side:
-                    # Local z points down, into the soil.
-                    model.quad([nodes[i, j + 1], nodes[i + 1, j + 1],
-                                nodes[i + 1, j], nodes[i, j]],
-                               material=concrete, reinforcement=steel,
-                               thickness=THICKNESS)
-    wall = [nodes[i, j] for (i, j) in nodes
-            if i * STEP == WALL_X and WALL_ENDS[0] <= j * STEP <= WALL_ENDS[1]]
+            model.quads(nodes, x=side, material=concrete, reinforcement=steel,
+                        thickness=THICKNESS)
+    wall = nodes.select(x=WALL_X, y=WALL_ENDS)
     share = 1 / len(wall)
     above = Point(0, 0, -LEVER_ARM)
 

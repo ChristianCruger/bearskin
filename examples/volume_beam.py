@@ -14,7 +14,7 @@ example:
   structural areas closing round it, ``SVO`` and ``SVOB`` -- that SOFiMSHC
   meshes at 0.2 m.
 * **Beam 20** is hexahedra, 6 x 67 x 6 of them, given element by element with
-  :func:`~bearskin.model.brick_grid` and :meth:`~bearskin.model.Model.brick`.
+  :func:`~bearskin.model.brick_box` and :meth:`~bearskin.model.Model.bricks`.
   SOFiMSHA adds them to the mesh SOFiMSHC built, and ``Model`` writes the
   ``SYST REST`` that keeps that mesh.
 
@@ -59,7 +59,7 @@ from bearskin.model import (
     Model,
     Point,
     StraightLine,
-    brick_grid,
+    brick_box,
     design_section,
 )
 from bearskin.settings import Support
@@ -82,8 +82,8 @@ LOAD = 5.0
 #: Longest element edge of the tetrahedral mesh, in metres.
 MESH_SIZE = 0.2
 
-#: Hexahedra of the second beam: through the depth, along the span, across.
-DIVISIONS = (6, 67, 6)
+#: Hexahedra of the second beam: along the span, across, through the depth.
+DIVISIONS = (67, 6, 6)
 
 #: Spacing of DECREATOR's design sections along each beam, in metres.
 STEP = 0.5
@@ -169,30 +169,23 @@ def build() -> Model:
     _tetrahedral_beam(model, concrete)
 
     # -- beam 20, of hexahedra --------------------------------------------
-    # The corners in the order BRIC reads them, as the original gives them:
-    # down the near end, along the near side, back up, then the same four on
-    # the far side. So the first division is through the depth, the second
-    # along the span and the third across.
-    near = [Point(0, OFFSET), Point(0, OFFSET, -DEPTH),
-            Point(SPAN, OFFSET, -DEPTH), Point(SPAN, OFFSET)]
-    far = [Point(p.x, OFFSET + WIDTH, p.z) for p in near]
-    grid = brick_grid(near + far, DIVISIONS)
+    # The original's first division goes through the depth, its second along
+    # the span and its third across, which the order keeps.
+    grid = brick_box(Point(0, OFFSET, 0), Point(SPAN, OFFSET + WIDTH, -DEPTH),
+                     DIVISIONS, order="zxy")
 
     # Held along the mid-height line of each end face, as beam 10 is.
-    def held(xyz: tuple[float, float, float]) -> Support | None:
-        x, _, z = xyz
+    def held(x: float, y: float, z: float) -> Support | None:
         if z != -DEPTH / 2:
             return None
-        return {0.0: "pinned", SPAN: ["uz"]}.get(x)
+        if x == 0:
+            return "pinned"
+        return ["uz"] if x == SPAN else None
 
     with model.numbers_from(node=BRICK_NODES):
-        nodes = {
-            at: model.node(point, fix=held(grid.coordinates[at]))
-            for at, point in grid.points.items()
-        }
+        nodes = model.nodes(grid, fix=held)
     hexahedra = model.element_group(2)
-    for cell in grid.cells():
-        model.brick([nodes[at] for at in cell], material=concrete)
+    model.bricks(nodes, material=concrete)
 
     # -- the loading ------------------------------------------------------
     variable = model.action("Q")

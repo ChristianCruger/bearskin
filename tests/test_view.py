@@ -198,7 +198,7 @@ def test_a_quad_carries_its_nodes_its_group_and_the_bedding_of_its_material():
     document = scene(load(EXAMPLES / "bedded_footing.py"))
     assert len(document["quads"]) == 48
     [first] = [quad for quad in document["quads"] if quad["no"] == 1]
-    assert first["nodes"] == [10, 11, 2, 1]
+    assert first["nodes"] == [1, 2, 9, 8]
     assert first["thickness"] == "500[mm]"
     # AQUA registers BMAT by name only: its number arrives unnamed.
     assert first["bedding"] == {"C": "50000", "CT": "20000", "CRAC": "0"}
