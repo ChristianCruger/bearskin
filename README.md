@@ -104,7 +104,7 @@ computed results with vendor examples and independent hand calculations.
 One reference deck is also checked byte for byte.
 [See what the tests cover](https://github.com/ChristianCruger/bearskin/blob/master/docs/verification.md).
 
-Version 0.1.1 supports Python 3.10 and later. The Layer 3 API may change
+Version 0.2.0 supports Python 3.10 and later. The Layer 3 API may change
 between minor versions. See the [changelog](https://github.com/ChristianCruger/bearskin/blob/master/CHANGELOG.md),
 [design rationale](https://github.com/ChristianCruger/bearskin/blob/master/concept.md) and [guide for coding agents](https://github.com/ChristianCruger/bearskin/blob/master/SKILL.md).
 
@@ -262,20 +262,20 @@ from bearskin.model import Model, Point, RebarLayer
 
 model = Model(header="two-span beam")
 
-model.code(dc="EN", ndc="199x-200x")
-c30 = model.concrete("C 30/37 (EN 1992)", grade="30")
-b500 = model.steel("B 500B (EN 1992)", grade="500B")
+model.code("EN", "199X-200X")
+c30 = model.concrete(grade="C30/37")
+b500 = model.steel(grade="B500B")
 section = model.section(height=800, width=400, material=c30, rebar=b500,
                         bottom=RebarLayer(cover=50, area=9.43, diameter=20))
 
-model.system("3D", gdiv=-1000)
-supports = [model.point(x, fix="PPMX" if i == 0 else "XP")
+model.system("spatial", gravity="-z", group_divisor=-1000)
+supports = [model.point(x, fix=["ux", "uy", "uz", "rx"] if i == 0 else ["uy", "uz"])
             for i, x in enumerate([0, 5, 10])]
 span = model.line(supports[0], supports[-1], section=section)
 
 permanent = model.action("G")
 dead = model.load_case(permanent, "Dead load", dead_load_factor=1.0)
-dead.line_load(span, "PG", 70, start=Point(0), end=Point(5))
+dead.line_load(span, "gravity", 70, start=Point(0), end=Point(5))
 
 model.analyse()
 model.deck().write("out.dat")
@@ -310,6 +310,30 @@ model.line(supports[0], supports[-1], section=section)   # SLN 1 NPA 1 NPE 3 SNO
 Declarations are expanded when the deck is built, so a load added to a case, or
 a section edited, after it was declared still comes out in the right place.
 
+Areas that touch must share the line at their common edge. `model.sketch()`
+declares each point and line once, so you give every area as a polygon:
+
+```python
+a, b, c, d = Point(0, 0), Point(5, 0), Point(5, 5), Point(0, 5)
+e, f = Point(9, 0), Point(9, 5)
+
+sketch = model.sketch()
+model.area(boundary=sketch.loop([a, b, c, d]), thickness=300, material=c30)
+model.area(boundary=sketch.loop([b, e, f, c]), thickness=300, material=c30)   # shares b-c
+```
+
+A structured mesh of solids or plane elements needs no loops, and its nodes
+are found again by coordinate:
+
+```python
+from bearskin.model import brick_box
+
+grid = brick_box(Point(0, 0, 0), Point(4, 1, 0.5), (8, 2, 4))
+nodes = model.nodes(grid, fix=lambda x, y, z: "fixed" if x == 0 else None)
+model.bricks(nodes, material=c30)
+dead.node_load(nodes.select(x=4), "gravity", 10)
+```
+
 #### Readable names for the control records
 
 `CTRL SMOO YES` says nothing without the manual open. [`bearskin.settings`](https://github.com/ChristianCruger/bearskin/blob/master/src/bearskin/settings.py)
@@ -317,7 +341,7 @@ gives the options an engineer actually sets a name, a type and a doc comment:
 
 ```python
 model.beam.control(moment_smoothing=True, forces="uniaxial")
-model.sofimshc.control(meshing="beams", element_size=0.5)
+model.sofimshc.control(element_size=0.5)
 model.beam.report(all="yes", deflection="full")
 ```
 
@@ -326,7 +350,6 @@ emits exactly
 ```
 CTRL SMOO YES
 CTRL AXIA UNIA
-CTRL MESH 1
 CTRL HMIN 0.5
 ECHO FULL YES
 ECHO DEFL FULL

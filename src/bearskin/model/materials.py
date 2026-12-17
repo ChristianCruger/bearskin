@@ -300,8 +300,8 @@ def _kn_per_m2(value: Any, name: str) -> Any:
     unit suffix there, and AQUA reads a law's stresses in kN/m2
     (``aqua_1.pdf`` 3.11). The stresses of :meth:`Model.concrete`,
     :meth:`Model.steel` and :meth:`Model.material` are in N/mm2, so a law
-    takes N/mm2 too, and this converts. (:meth:`Model.bedding` is still in
-    kN/m2; see ``ROADMAP.md`` 23.5.) A ``Q`` in another stress
+    takes N/mm2 too, and this converts. (:meth:`Model.bedding` is in kN/m2,
+    as the reaction its limits act on.) A ``Q`` in another stress
     unit is converted from that unit; an expression is multiplied by 1000
     in the deck. A :class:`~bearskin.values.Raw` is the escape hatch and is
     written as it is, in kN/m2.
@@ -1947,7 +1947,8 @@ class Materials(ModelCore):
             of the original. A value between is the tension the bedding may
             carry; ``CRAC 5`` there gives 29.1 mm.
         yield_stress (``YIEL``)
-            The stress beyond which the bedding deforms at constant stress.
+            The stress beyond which the bedding deforms at constant stress,
+            in kN/m2.
         friction (``MUE``) and cohesion (``COH``)
             The shear the bedding may carry: friction times the normal
             stress, plus cohesion in kN/m2. Below that the tangential
@@ -1961,8 +1962,10 @@ class Materials(ModelCore):
         the same bedding pull the slab down, which in that model gives a
         largest uplift of 4.0 mm rather than 29.4 mm.
 
-        The values are SOFiSTiK's units, kN and m. A modulus given in MN/m3
-        is a factor 1000 at the call site.
+        The values are in SOFiSTiK's units, kN and m, unlike the N/mm2 of the
+        other materials: modulus times displacement is a stress in kN/m2, and
+        the limits act on that stress. A modulus given in MN/m3 is a factor
+        1000 at the call site.
 
         Manual: ``aqua_1.pdf`` 3.12, ``ase_1.pdf`` 3.42.
         """

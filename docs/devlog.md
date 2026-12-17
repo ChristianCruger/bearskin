@@ -759,7 +759,7 @@ It settled five things:
   `"gravity"` (`PG`) for anything that acts with gravity. `"gravity"` is now
   the default `kind` of every load method; see below.
 
-`ROADMAP.md` item 11 lists four smaller things it found and did not fix.
+It also found four smaller things, all fixed in December 2026.
 
 #### Supports, releases and loads, in an engineer's words
 
