@@ -4,7 +4,9 @@ Python is the source of truth and the database is output, so the two drift
 apart whenever a script is edited and not run again. Nothing in the database
 says which deck made it, so :mod:`bearskin.run` leaves a stamp beside it after
 each complete, successful run: a digest of the deck, and the size and time of
-the database that run left behind. :func:`compare` reads it back::
+the database that run left behind. It also names the script, so that the
+viewer can :func:`find` the results of a script whatever their file is called.
+:func:`compare` reads the stamp back::
 
     compare(digest(model.deck().render()), "out.cdb").state  # "stale"
 
@@ -17,9 +19,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Iterable, Literal
 
 #: Written beside the database, in place of its ``.cdb``.
 SUFFIX = ".cdb_stamp"
@@ -63,13 +66,61 @@ def stamp_path(cdb: str | Path) -> Path:
     return Path(cdb).with_suffix(SUFFIX)
 
 
-def write(deck: str, cdb: Path) -> None:
-    """Record that the deck with this digest made ``cdb`` as it is now."""
-    size, time = _identity(cdb)
+def running_script() -> Path | None:
+    """The script Python was started with, unless that is bearskin itself."""
+    file = getattr(sys.modules.get("__main__"), "__file__", None)
+    if file is None:
+        return None
+    path = Path(file).resolve()
+    return None if path.parent == Path(__file__).resolve().parent else path
+
+
+def write(deck: str | None, cdb: Path, script: Path | None = None) -> None:
+    """Record that the deck with this digest made ``cdb`` as it is now.
+
+    ``deck=None`` records that nothing vouches for the database, which is how
+    a run that has started, failed or was partial leaves it.
+    """
+    size, time = _identity(cdb) if deck is not None else (0, 0)
     stamp_path(cdb).write_text(
-        json.dumps({"deck": deck, "size": size, "mtime_ns": time}) + "\n",
+        json.dumps({
+            "deck": deck, "size": size, "mtime_ns": time,
+            "script": None if script is None else str(script.resolve()),
+        }) + "\n",
         encoding="utf-8",
     )
+
+
+def find(script: Path, name: str, folders: Iterable[Path]) -> list[Path]:
+    """The databases in ``folders`` that ``script`` made, newest first.
+
+    Those are the ones whose stamp names the script, and ``<name>.cdb``, the
+    default of ``bearskin run``, unless its stamp names another script.
+    """
+    script = script.resolve()
+    found: set[Path] = set()
+    for folder in {folder.resolve() for folder in folders}:
+        for path in folder.glob(f"*{SUFFIX}"):
+            if _script(path) == script:
+                found.add(path.with_suffix(".cdb"))
+        usual = folder / f"{name}.cdb"
+        if usual.is_file() and _script(stamp_path(usual)) in (None, script):
+            found.add(usual)
+    return sorted(found, key=_time, reverse=True)
+
+
+def _script(path: Path) -> Path | None:
+    try:
+        return Path(json.loads(path.read_text(encoding="utf-8"))["script"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _time(cdb: Path) -> int:
+    try:
+        return cdb.stat().st_mtime_ns
+    except OSError:
+        return 0
 
 
 def compare(deck: str, cdb: str | Path) -> Freshness:
@@ -83,11 +134,13 @@ def compare(deck: str, cdb: str | Path) -> Freshness:
         stamp = json.loads(stamp_path(cdb).read_text(encoding="utf-8"))
         made_by, stamped = stamp["deck"], (stamp["size"], stamp["mtime_ns"])
     except FileNotFoundError:
+        made_by, stamped = None, (0, 0)
+    except (OSError, ValueError, KeyError, TypeError):
+        return Freshness("unknown", f"{stamp_path(cdb).name} cannot be read.")
+    if made_by is None:
         return Freshness(
             "unknown", f"No complete bearskin run is on record for {cdb.name}."
         )
-    except (OSError, ValueError, KeyError, TypeError):
-        return Freshness("unknown", f"{stamp_path(cdb).name} cannot be read.")
     if stamped != identity:
         return Freshness(
             "unknown", f"{cdb.name} has changed since bearskin last ran it."

@@ -90,7 +90,7 @@ def test_after_callback_runs_only_on_successful_sofistik_run(
 
     seen_sources: list[object] = []
 
-    def ok_run(path, *, echo=False, sources=None):
+    def ok_run(path, *, echo=False, sources=None, script=None):
         seen_sources.append(sources)
         return Result(
             dat=path,
@@ -115,7 +115,7 @@ def test_after_callback_runs_only_on_successful_sofistik_run(
     assert seen == []
 
     # Failed SOFiSTiK run skips the callback and returns 1.
-    def failing_run(path, *, echo=False, sources=None):
+    def failing_run(path, *, echo=False, sources=None, script=None):
         return Result(dat=path, returncode=1, stdout="")
 
     monkeypatch.setattr(cli, "run", failing_run)
@@ -123,7 +123,7 @@ def test_after_callback_runs_only_on_successful_sofistik_run(
     assert seen == []
 
     # Missing SOFiSTiK installation skips the callback and returns 1.
-    def missing_run(path, *, echo=False, sources=None):
+    def missing_run(path, *, echo=False, sources=None, script=None):
         raise SofistikNotFound("not installed")
 
     monkeypatch.setattr(cli, "run", missing_run)

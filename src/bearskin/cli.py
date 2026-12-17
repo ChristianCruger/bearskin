@@ -100,6 +100,7 @@ def execute(
     force: bool,
     echo: bool = False,
     after: Callable[[Result], Any] | None = None,
+    script: Path | None = None,
 ) -> int:
     """Apply the same preflight and run policy to both command-line interfaces."""
     deck = resolve(source)
@@ -123,7 +124,7 @@ def execute(
         return 0
 
     try:
-        result = run(target, echo=echo, sources=deck.source_map())
+        result = run(target, echo=echo, sources=deck.source_map(), script=script)
     except SofistikNotFound as exc:
         print(f"not run: {exc}", file=sys.stderr)
         return 1

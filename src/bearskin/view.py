@@ -48,8 +48,9 @@ imported already, so a save shows in a fraction of a second. A
 build that fails sends the traceback instead, and the page shows it over the
 last scene that built. ``--run out.dat`` also runs each deck that builds
 through SOFiSTiK, cancels a run the next save overtakes, and shows the
-verdict on the page. ``--results out.dat`` runs nothing, and shows on the page
-whether the results there are still those of the script. ``ROADMAP.md`` item 13
+verdict on the page. Without it, the page says whether the results of an
+earlier run are still those of the script; ``--results`` names them when they
+are in neither the script's folder nor the current one. ``ROADMAP.md`` item 13
 is the plan.
 """
 
@@ -3137,9 +3138,7 @@ def load(script: str | Path) -> Deck:
     ``examples/integral_bridge`` does. Nothing under
     ``if __name__ == "__main__":`` runs.
     """
-    path = Path(script)
-    if path.is_dir():
-        path = path / "main.py"
+    path = _source(Path(script))
     if not path.is_file():
         raise FileNotFoundError(path)
     sys.path.insert(0, str(path.parent))
@@ -3320,9 +3319,10 @@ class Live:
     last one that built. ``runner`` is :func:`bearskin.run.start`, or a
     stand-in for a test.
 
-    With ``results``, the ``.cdb`` or the ``.dat`` of a run made elsewhere,
-    ``verdict`` says whether it still holds the results of the script. It
-    follows a save and a run alike.
+    Without ``run``, ``verdict`` says whether the results of a run made
+    elsewhere are still those of the script, and follows a save and a run
+    alike. :func:`bearskin.stamp.find` looks for them in the script's folder
+    and the current one, unless ``results`` names the ``.cdb`` or ``.dat``.
     """
 
     def __init__(
@@ -3386,12 +3386,23 @@ class Live:
 
     def _compare(self) -> None:
         """Say whether the results are current, if that has changed."""
-        if self.results is None:
-            return
-        if self._digest is None:
+        if self.target is not None:
+            return  # the verdict is that of the run
+        databases = [self.results] if self.results else stamp.find(
+            _source(self.script), _name(self.script.resolve()),
+            [_source(self.script).parent, Path.cwd()],
+        )
+        if not databases:
+            if self.verdict is None:
+                return  # never run, so nothing can be out of date
+            found = stamp.Freshness("unknown", "The results are gone. Run the model.")
+        elif self._digest is None:
             found = stamp.Freshness("unknown", "The script does not build.")
         else:
-            found = stamp.compare(self._digest, self.results)
+            # A script may make several databases. One that matches settles it,
+            # and otherwise the newest is the one to speak of.
+            compared = [stamp.compare(self._digest, cdb) for cdb in databases]
+            found = next((f for f in compared if f.state == "current"), compared[0])
         verdict = {"state": found.state, "note": found.note}
         if verdict != self.verdict:
             self._verdict(verdict)
@@ -3406,7 +3417,9 @@ class Live:
         # it was asked for, and only once the last run has let go of it.
         shutil.copyfile(staged, self.target)
         try:
-            running = self.runner(self.target, echo=False)
+            running = self.runner(
+                self.target, echo=False, script=_source(self.script)
+            )
         except SofistikNotFound as error:
             self._verdict({"state": "unavailable", "note": str(error)})
             return
@@ -3545,8 +3558,9 @@ def serve(
 ) -> int:
     """Serve the page of ``script`` and rebuild it on every save. Blocks.
 
-    With ``run``, write each deck that builds there and run it. With
-    ``results``, show whether the results there are still current.
+    With ``run``, write each deck that builds there and run it. Without it,
+    show whether the results of an earlier run are still current: those in
+    ``results``, or those :class:`Live` finds.
     """
     live = Live(script, title=_name(Path(script)), run=run, results=results)
     stop = threading.Event()
@@ -3646,6 +3660,11 @@ def _traceback(error: BaseException) -> str:
     return "".join(trace.format())
 
 
+def _source(script: Path) -> Path:
+    """The file a script argument means, which may be a folder's ``main.py``."""
+    return script / "main.py" if script.is_dir() else script
+
+
 def _name(script: Path) -> str:
     return script.stem if script.is_file() else script.name
 
@@ -3678,7 +3697,8 @@ def main(argv: list[str] | None = None, *, prog: str = "python -m bearskin.view"
     )
     results.add_argument(
         "--results", metavar="DAT",
-        help="run nothing; show whether the results of this file are out of date",
+        help="where the results are, if not beside the script or in this folder; "
+        "the page says when they are out of date",
     )
     # The watch loop's build process: it reads its script from stdin.
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)

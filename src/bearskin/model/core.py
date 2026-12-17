@@ -426,6 +426,7 @@ class ModelCore:
         timeout: float | None = None,
         check: bool = False,
         extra_args: Sequence[str] = (),
+        script: Path | None = None,
     ) -> Result:
         """Validate, write and run this model through SOFiSTiK.
 
@@ -463,6 +464,7 @@ class ModelCore:
             check=check,
             extra_args=extra_args,
             sources=built.source_map(),
+            script=script,
         )
 
     def database(self, path: str | Path, *, install: Path | None = None) -> "Database":

@@ -285,6 +285,7 @@ def run(
     check: bool = False,
     extra_args: Sequence[str] = (),
     sources: Mapping[int, str] | None = None,
+    script: Path | None = None,
 ) -> Result:
     """Run one ``.dat`` file through SOFiSTiK and collect its diagnostics.
 
@@ -297,11 +298,12 @@ def run(
 
     A complete run that succeeds leaves a stamp beside the database, from
     which :mod:`bearskin.stamp` tells whether the results are still current.
+    The stamp names ``script``, by default the one Python was started with.
     """
     result = start(
         dat, sofistik=sofistik, version=version, urs=urs, cdb=cdb, echo=echo,
         continue_on_error=continue_on_error, extra_args=extra_args,
-        sources=sources,
+        sources=sources, script=script,
     ).wait(timeout)
     return result.raise_for_status() if check else result
 
@@ -317,6 +319,7 @@ def start(
     continue_on_error: bool = False,
     extra_args: Sequence[str] = (),
     sources: Mapping[int, str] | None = None,
+    script: Path | None = None,
 ) -> "Running":
     """Start :func:`run` and return at once, with a handle to wait or cancel.
 
@@ -343,12 +346,13 @@ def start(
     positions = dat.with_suffix(".error_positions")
     positions.unlink(missing_ok=True)  # never read a previous run's messages
 
-    # Any run changes the database, so the old stamp goes first. A partial run
-    # leaves none: its database holds the results of more than one deck.
+    # Any run changes the database, so the old stamp is voided first. After a
+    # partial run it stays void: the results are of more than one deck.
     database = dat.with_suffix(".cdb")
     if cdb is not None:
         database = dat.parent / Path(cdb).with_suffix(".cdb").name
-    stamp.stamp_path(database).unlink(missing_ok=True)
+    script = script or stamp.running_script()
+    stamp.write(None, database, script)
     partial = urs is not None or any(
         arg.lower().startswith(("-urs", "-cdb")) for arg in extra_args
     )
@@ -364,7 +368,8 @@ def start(
         encoding="cp1252",
         errors="replace",
     )
-    return Running(dat, process, sources=sources, deck=deck, database=database)
+    return Running(dat, process, sources=sources, deck=deck, database=database,
+                   script=script)
 
 
 class Running:
@@ -378,6 +383,7 @@ class Running:
         sources: Mapping[int, str] | None = None,
         deck: str | None = None,
         database: Path | None = None,
+        script: Path | None = None,
     ) -> None:
         self.dat = dat
         self.process = process
@@ -385,6 +391,7 @@ class Running:
         self._sources = sources
         self._deck = deck
         self._database = database
+        self._script = script
 
     def cancel(self) -> None:
         """Stop the run, and every program block it started.
@@ -440,7 +447,7 @@ class Running:
         database = self._database
         if (result.ok and not self.cancelled and self._deck is not None
                 and database is not None and database.is_file()):
-            stamp.write(self._deck, database)
+            stamp.write(self._deck, database, self._script)
         return result
 
 

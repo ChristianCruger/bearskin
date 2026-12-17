@@ -132,7 +132,8 @@ def main(argv: list[str] | None = None) -> int:
     target = opts.target or Path(f"{name}.dat")
     if target.suffix.lower() != ".dat" or target.resolve() == source.resolve():
         run.error("choose a separate .dat file for output")
-    return cli.execute(view.load(script), target, no_run=opts.no_run, force=opts.force)
+    return cli.execute(view.load(script), target, no_run=opts.no_run, force=opts.force,
+                       script=source)
 
 
 if __name__ == "__main__":

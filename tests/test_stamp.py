@@ -90,6 +90,28 @@ def test_only_a_complete_run_that_succeeds_is_stamped(tmp_path, code, deck, stam
     assert stamp.stamp_path(dat).is_file() is stamped
 
 
+def test_the_results_of_a_script_are_found_by_its_stamp_or_its_name(tmp_path):
+    script, other = tmp_path / "bridge.py", tmp_path / "other.py"
+    for name, made_by in (("out", script), ("theirs", other)):
+        (tmp_path / f"{name}.cdb").write_bytes(b"results")
+        stamp.write("digest", tmp_path / f"{name}.cdb", made_by)
+    assert stamp.find(script, "bridge", [tmp_path, tmp_path]) == [tmp_path / "out.cdb"]
+
+    usual = tmp_path / "bridge.cdb"
+    usual.write_bytes(b"results")  # run in SOFiSTiK itself: no stamp
+    assert set(stamp.find(script, "bridge", [tmp_path])) == {tmp_path / "out.cdb", usual}
+    stamp.write("digest", usual, other)
+    assert stamp.find(script, "bridge", [tmp_path]) == [tmp_path / "out.cdb"]
+
+
+def test_a_run_that_does_not_complete_still_names_its_script(tmp_path):
+    cdb, script = tmp_path / "out.cdb", tmp_path / "bridge.py"
+    stamp.write(None, cdb, script)
+    cdb.write_bytes(b"half")
+    assert stamp.find(script, "bridge", [tmp_path]) == [cdb]
+    assert "on record" in stamp.compare("digest", cdb).note
+
+
 @needs_sofistik
 def test_a_model_opens_its_own_results_and_warns_about_old_ones(tmp_path, recwarn):
     from bearskin.model import Model

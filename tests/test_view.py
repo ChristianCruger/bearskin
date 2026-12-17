@@ -476,8 +476,8 @@ class _Running:
 
 
 def _runner(started: list) -> Callable[..., _Running]:
-    def start(dat: Path, *, echo: bool) -> _Running:
-        assert echo is False
+    def start(dat: Path, *, echo: bool, script: Path) -> _Running:
+        assert echo is False and script.name == "model.py"
         started.append(_Running(dat))
         return started[-1]
 
@@ -538,7 +538,7 @@ def test_a_failed_build_leaves_the_run_alone(tmp_path):
 
 
 def test_no_installation_is_a_verdict_and_not_a_crash(tmp_path):
-    def start(dat: Path, *, echo: bool) -> None:
+    def start(dat: Path, *, echo: bool, script: Path) -> None:
         raise SofistikNotFound("no SOFiSTiK installation found")
 
     live = Live(_script(tmp_path), run=tmp_path / "out.dat", runner=start)
@@ -560,9 +560,9 @@ def test_the_page_says_when_the_results_are_out_of_date(tmp_path):
 
     script = _script(tmp_path, "1")
     cdb = tmp_path / "out.cdb"
-    live = Live(script, results=tmp_path / "out.dat")
+    live = Live(script)
     live.update()
-    assert live.verdict is not None and live.verdict["state"] == "unknown"
+    assert live.verdict is None  # never run, so there is nothing to say
     assert "digest" not in live.document
 
     stop = threading.Event()
@@ -571,7 +571,7 @@ def test_the_page_says_when_the_results_are_out_of_date(tmp_path):
     try:
         # A run that ends elsewhere is noticed without a save.
         cdb.write_bytes(b"results")
-        stamp.write(stamp.digest(load(script).render()), cdb)
+        stamp.write(stamp.digest(load(script).render()), cdb, script)
         _until(live, "current")
         assert "event: run\n" in live.events((live.version, -1))
 
@@ -581,9 +581,32 @@ def test_the_page_says_when_the_results_are_out_of_date(tmp_path):
         _until(live, "unknown")
         _script(tmp_path, "1")
         _until(live, "current")
+
+        stamp.stamp_path(cdb).unlink()
+        _until(live, "unknown")
     finally:
         stop.set()
         watcher.join(30)
+
+
+def test_results_anywhere_else_are_named(tmp_path):
+    live = Live(_script(tmp_path), results=tmp_path / "elsewhere" / "out.dat")
+    live.update()
+    assert live.verdict is not None and "no out.cdb" in live.verdict["note"]
+
+
+def test_a_script_with_several_databases_is_current_if_one_matches(tmp_path):
+    from bearskin import stamp
+
+    script = _script(tmp_path)
+    for name, deck in (("a", stamp.digest(load(script).render())), ("b", "old")):
+        cdb = tmp_path / f"{name}.cdb"
+        cdb.write_bytes(b"results")
+        stamp.write(deck, cdb, script)
+    live = Live(script)
+    live.update()
+    assert live.verdict is not None
+    assert live.verdict["state"] == "current" and "a.cdb" in live.verdict["note"]
 
 
 @pytest.mark.parametrize("other", [["--run", "x.dat"], ["--once", "x.html"], ["--summary"]])

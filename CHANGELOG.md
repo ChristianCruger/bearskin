@@ -12,8 +12,9 @@ version may change the layer-3 API.
 - A complete run that succeeds leaves a `.cdb_stamp` beside the database, and
   `bearskin.stamp` tells from it whether the results are still those of the
   model.
-- `bearskin view model.py --results out.dat` shows on the page when the
-  results are out of date. It runs nothing.
+- `bearskin view model.py` shows on the page when the results of the last run
+  are out of date. It finds them in the script's folder or the current one;
+  `--results out.dat` names them anywhere else.
 - `model.database("out.dat")` opens the results of an earlier run, and warns
   with `StaleResults` when the model has changed since.
 
