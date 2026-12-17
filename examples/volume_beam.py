@@ -97,58 +97,38 @@ def _tetrahedral_beam(model: Model, concrete) -> None:
     """Beam 10: a structural volume SOFiMSHC meshes with tetrahedra."""
     mid = -DEPTH / 2
 
-    def corner(x: float, y: float, z: float):
-        return model.point(x=x, y=y, z=z)
+    # Two areas that meet share the structural line between them, or the
+    # surfaces do not close into one shell. The sketch declares each edge
+    # once, however many areas ask for it.
+    sketch = model.sketch()
 
     # The two end faces are cut at mid-height, because the support runs
     # along that line and a structural line must bound an area to carry it.
-    ends = {}
-    for x in (0.0, SPAN):
-        ends[x] = {
-            (y, z): corner(x, y, z) for y in (0.0, WIDTH) for z in (0.0, mid, -DEPTH)
-        }
-    a, b = ends[0.0], ends[SPAN]
-
-    # Two areas that meet share the structural line between them, or the
-    # surfaces do not close into one shell. So an edge is made once, the
-    # first time an area asks for it, and found again after that.
-    lines: dict = {}
-
-    def edge(p, q, fix=None):
-        key = frozenset((p.no, q.no))
-        if key not in lines:
-            lines[key] = model.line(p, q, fix=fix)
-        return lines[key]
+    a, b = (
+        {(y, z): sketch.point(Point(x, y, z))
+         for y in (0.0, WIDTH) for z in (0.0, mid, -DEPTH)}
+        for x in (0.0, SPAN)
+    )
 
     areas = []
-    for e, fix in ((a, "pinned"), (b, ["uz"])):
-        edge(e[0.0, mid], e[WIDTH, mid], fix=fix)
+    sides: list[tuple[dict, Support]] = [(a, "pinned"), (b, ["uz"])]
+    for e, fix in sides:
+        sketch.line(e[0.0, mid], e[WIDTH, mid], fix=fix)
         for upper, lower in ((0.0, mid), (mid, -DEPTH)):
-            areas.append(model.area(boundary=[
-                edge(e[0.0, upper], e[WIDTH, upper]),
-                edge(e[WIDTH, upper], e[WIDTH, lower]),
-                edge(e[WIDTH, lower], e[0.0, lower]),
-                edge(e[0.0, lower], e[0.0, upper]),
-            ]))
+            areas.append(model.area(boundary=sketch.loop(
+                [e[0.0, upper], e[WIDTH, upper], e[WIDTH, lower], e[0.0, lower]]
+            )))
 
     # The long faces. Each side has the end faces' two half-height edges at
     # its ends, so it is bounded by six lines.
     for y in (0.0, WIDTH):
-        areas.append(model.area(boundary=[
-            edge(a[y, 0.0], b[y, 0.0]),
-            edge(b[y, 0.0], b[y, mid]),
-            edge(b[y, mid], b[y, -DEPTH]),
-            edge(b[y, -DEPTH], a[y, -DEPTH]),
-            edge(a[y, -DEPTH], a[y, mid]),
-            edge(a[y, mid], a[y, 0.0]),
-        ]))
+        areas.append(model.area(boundary=sketch.loop(
+            [a[y, 0.0], b[y, 0.0], b[y, mid], b[y, -DEPTH], a[y, -DEPTH], a[y, mid]]
+        )))
     for z in (0.0, -DEPTH):
-        areas.append(model.area(boundary=[
-            edge(a[0.0, z], b[0.0, z]),
-            edge(b[0.0, z], b[WIDTH, z]),
-            edge(b[WIDTH, z], a[WIDTH, z]),
-            edge(a[WIDTH, z], a[0.0, z]),
-        ]))
+        areas.append(model.area(boundary=sketch.loop(
+            [a[0.0, z], b[0.0, z], b[WIDTH, z], a[WIDTH, z]]
+        )))
 
     model.volume(boundary=areas, material=concrete, group=1)
 

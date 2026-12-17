@@ -18,6 +18,8 @@ version may change the layer-3 API.
   `nodes.select(x=..., y=..., z=...)` finds nodes by coordinate, and raises
   when there are none.
 - `quad_grid(normal="-z")` turns the local z of every quad.
+- `model.sketch()` declares one structural point per position and one line
+  per edge, so areas given as polygons of `Point`s share their edges.
 
 ### Changed
 

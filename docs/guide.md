@@ -106,6 +106,7 @@ python -m bearskin.view my_model.py --summary # headless geometry, load, and che
 - `model.point(x, y=0, z=0, fix=..., ...)` — structural point (`SPT`), plus `model.point_spring(...)`, `model.point_coupling(...)`
 - `model.line(start, end, ...)` / `model.lines(points, closed=False, ...)` — structural lines (`SLN`), plus `model.line_support(...)`
 - `model.area(boundary, thickness=..., material=..., ...)` — structural area (`SAR`/`SARB`), plus `model.area_support(...)`
+- `sketch = model.sketch()` — geometry by position for areas that touch: `sketch.loop([Point(...), ...])` is the `boundary=` of one polygon, and an edge two polygons share is one `SLN`. `sketch.line(a, b, fix=...)` sets the options of an edge, before the areas that use it
 - `model.volume(areas, ...)` — structural volume (`SVO`/`SVOB`)
 - `model.group(no=..., ...)` — element group (`GRP`)
 

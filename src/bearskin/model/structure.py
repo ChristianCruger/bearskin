@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from itertools import product
 from typing import TYPE_CHECKING, Any, Literal, Mapping, Sequence
 
 from ..settings import (
@@ -444,6 +445,137 @@ class Axis:
         ]
 
 
+#: Two coordinates this close, in metres, are one position of a sketch. It is
+#: far above the rounding of Python's arithmetic and far below any dimension.
+_SKETCH_DECIMALS = 6
+
+
+class Sketch:
+    """One structural point per position, one structural line per edge.
+
+    Two areas are joined only where they share a structural line. Two lines
+    at the same place are two edges, and the mesh is cut between them with no
+    error. A sketch declares a point or a line the first time it is asked
+    for, and returns the same handle after that, so areas can be given as
+    polygons of corners and still be joined::
+
+        sketch = model.sketch()
+        a, b, c, d = Point(0, 0), Point(5, 0), Point(5, 5), Point(0, 5)
+        model.area(boundary=sketch.loop([a, b, c, d]), thickness=300)
+        e, f = Point(9, 0), Point(9, 5)
+        model.area(boundary=sketch.loop([b, e, f, c]), thickness=300)
+
+    The line from b to c is declared once, and bounds both.
+
+    A position is a :class:`Point`, or the :class:`PointRef` of a point that
+    exists. Two positions within a micrometre or so are the same one. The
+    coordinates must be plain numbers, because the sketch compares them.
+
+    It knows only what is asked of it:
+
+    * A point or a line declared with :meth:`Model.point` or
+      :meth:`Model.line` is not found by its position. Pass the ``PointRef``.
+    * It does not cut a line at a point that lies on it. Where one area has a
+      corner in the middle of another area's edge, name that corner in both.
+    * Inside :meth:`Model.coordinates` the same numbers are another place, so
+      take a new sketch there.
+    """
+
+    def __init__(self, model: "Structure") -> None:
+        self._model = model
+        self._points: "dict[tuple[float, ...], PointRef]" = {}
+        self._lines: "dict[frozenset[int], LineRef]" = {}
+
+    def point(self, at: "Point | PointRef", **options: Any) -> PointRef:
+        """The structural point at a position, declared the first time only.
+
+        options are those of :meth:`Model.point`, ``fix=`` among them. They
+        can only be given the first time: a point that exists is not changed,
+        so giving them again raises.
+        """
+        if isinstance(at, PointRef):
+            _unchanged(f"point {at.no}", options)
+            return at
+        if not isinstance(at, Point):
+            raise TypeError(
+                f"a position of a sketch is a Point or a PointRef, "
+                f"not {type(at).__name__}"
+            )
+        here: list[float] = []
+        for value in (at.x, at.y, at.z):
+            if not isinstance(value, (int, float)):
+                raise TypeError(
+                    f"a sketch compares coordinates, so they are plain "
+                    f"numbers in metres, not {value!r}"
+                )
+            here.append(value)
+        # Noise can put one position on either side of a rounding boundary,
+        # so look on both.
+        noise = 10.0 ** -(_SKETCH_DECIMALS + 2)
+        for key in product(*(
+            (round(v - noise, _SKETCH_DECIMALS), round(v + noise, _SKETCH_DECIMALS))
+            for v in here
+        )):
+            if key in self._points:
+                found = self._points[key]
+                _unchanged(f"point {found.no}", options)
+                return found
+        x, y, z = (round(v, _SKETCH_DECIMALS) for v in here)
+        ref = self._model.point(x, y, z, **options)
+        self._points[x, y, z] = ref
+        return ref
+
+    def line(
+        self, start: "Point | PointRef", end: "Point | PointRef", **options: Any
+    ) -> LineRef:
+        """The structural line between two positions, declared the first time only.
+
+        The line from b to a is the line from a to b, in the direction it was
+        declared with. options are those of :meth:`Model.line`. They can only
+        be given the first time, so declare an edge that carries a support or
+        a section before the areas that share it::
+
+            sketch.line(a, b, fix="pinned")
+            model.area(boundary=sketch.loop([a, b, c, d]), thickness=300)
+        """
+        a, b = self.point(start), self.point(end)
+        if a.no == b.no:
+            raise ValueError(f"the line starts and ends at the same point, {a.no}")
+        key = frozenset((a.no, b.no))
+        if key in self._lines:
+            _unchanged(f"line {self._lines[key].no}", options)
+        else:
+            self._lines[key] = self._model.line(a, b, **options)
+        return self._lines[key]
+
+    def loop(self, corners: "Sequence[Point | PointRef]") -> list[LineRef]:
+        """The lines round a closed polygon, the last corner back to the first.
+
+        Ready to pass to :meth:`Model.area` as ``boundary=``. Do not repeat
+        the first corner at the end.
+        """
+        points = list(corners)
+        if len(points) < 3:
+            raise ValueError(
+                f"a closed loop of lines needs at least 3 points, got {len(points)}"
+            )
+        return [self.line(a, b) for a, b in zip(points, points[1:] + points[:1])]
+
+
+def _unchanged(what: str, options: "Mapping[str, Any]") -> None:
+    """Refuse options for an object of a sketch that is declared already.
+
+    A caption is no property of the object, so it is passed over.
+    """
+    given = [name for name, value in options.items()
+             if value is not None and name != "caption"]
+    if given:
+        raise ValueError(
+            f"{what} exists already, so {', '.join(given)} cannot be set: "
+            f"give it where the sketch first asks for the {what.split()[0]}"
+        )
+
+
 def _subdivision(divisions: int | None, element_size: float | None) -> Any:
     """The ``SDIV`` of a structural line: a count is negative, a size positive."""
     if divisions is not None and element_size is not None:
@@ -733,6 +865,15 @@ class Structure(ModelCore):
             caption=caption,
         )
         return ref
+
+    def sketch(self) -> Sketch:
+        """A sketch: geometry by position, with the edges of areas shared.
+
+        Use it for areas that touch. ``sketch.loop([a, b, c, d])`` returns
+        the boundary of one polygon, and declares only the points and the
+        lines that no polygon before it has. See :class:`Sketch`.
+        """
+        return Sketch(self)
 
     def area(
         self,
