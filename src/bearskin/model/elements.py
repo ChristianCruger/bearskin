@@ -7,7 +7,17 @@ import itertools
 import math
 import warnings
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Sequence, TypeAlias
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Callable,
+    Iterator,
+    Literal,
+    Mapping,
+    Sequence,
+    TypeAlias,
+    TypeVar,
+)
 
 from ..settings import (
     element_position,
@@ -280,16 +290,17 @@ def brick_grid(
     fifth. Every node is placed by trilinear interpolation between the
     corners, so the edges are straight and evenly divided::
 
-        grid = brick_grid(corners, (10, 10, 5))
-        nodes = {at: model.node(point) for at, point in grid.points.items()}
-        for cell in grid.cells():
-            model.brick([nodes[at] for at in cell], material=concrete)
+        nodes = model.nodes(brick_grid(corners, (10, 10, 5)))
+        model.bricks(nodes, material=concrete)
+
+    A block whose edges follow the global axes is shorter to give with
+    :func:`brick_box`.
 
     SOFiMSHA generates the same block from one record, ``BRIC - N1 ... N8 M
     10 N 10 K 5``, and layer 3 deliberately does not write that form. The
     nodes it creates are numbered by SOFiSTiK, so a support or a load on one
     of them has to type a number nothing in the model script produced. Here
-    every node is a handle, and the two loops above are the whole price.
+    every node is a handle, which :meth:`NodeGrid.select` finds by coordinate.
 
     A coordinate is rounded to the nanometre, so that a division of 0.8 m in
     six writes ``0.133333333`` and the deck stays readable.
@@ -331,6 +342,47 @@ def brick_grid(
             for j in range(n + 1)
             for l in range(k + 1)
         },
+    )
+
+
+def brick_box(
+    start: "Point",
+    end: "Point",
+    divisions: "tuple[int, int, int]",
+    *,
+    order: str = "xyz",
+) -> BrickGrid:
+    """Divide a box along the global axes into hexahedra.
+
+    start and end are two opposite corners, in metres, and divisions is the
+    number of elements along global x, y and z::
+
+        grid = brick_box(Point(0, 0, 0), Point(4, 1, 0.5), (8, 2, 4))
+
+    order
+        The global axes that the grid indices i, j and k run along. It sets
+        the order of the nodes and the local axes of the elements, and it
+        never changes what divisions means. ``"yxz"`` numbers along y first.
+
+    A block that is skewed or tapered is :func:`brick_grid` with its eight
+    corners.
+    """
+    if sorted(order) != ["x", "y", "z"]:
+        raise ValueError(f'order names x, y and z once each, as "xyz", not {order!r}')
+    low = {"x": start.x, "y": start.y, "z": start.z}
+    high = {"x": end.x, "y": end.y, "z": end.z}
+    for axis in "xyz":
+        if low[axis] == high[axis]:
+            raise ValueError(f"the box has no extent along {axis}: {start} to {end}")
+    counts = dict(zip("xyz", divisions, strict=True))
+    corners = [
+        Point(**{
+            axis: high[axis] if far else low[axis] for axis, far in zip(order, offsets)
+        })
+        for offsets in _CELL_CORNERS
+    ]
+    return brick_grid(
+        corners, (counts[order[0]], counts[order[1]], counts[order[2]])
     )
 
 
@@ -473,6 +525,9 @@ def _zones(fine: Any, start: float, end: float) -> list[tuple[float, float]]:
 
 GridCell: TypeAlias = "tuple[int, int]"
 
+#: The global direction of a horizontal quad's local z axis.
+Normal: TypeAlias = Literal["+z", "-z"]
+
 
 @dataclass(frozen=True)
 class QuadGrid:
@@ -482,12 +537,14 @@ class QuadGrid:
     position, with i along x and j along y. points is the same as a
     :class:`Point` each, ready for :meth:`Model.node`. :meth:`cells` gives
     the four indices of every element, in the order :meth:`Model.quad`
-    takes them, and :meth:`centre` the middle of one. See :func:`quad_grid`.
+    takes them, and :meth:`centre` the middle of one. normal is the global
+    direction of the elements' local z. See :func:`quad_grid`.
     """
 
     xs: "tuple[float, ...]"
     ys: "tuple[float, ...]"
     z: float = 0.0
+    normal: "Normal" = "+z"
 
     @functools.cached_property
     def coordinates(self) -> "dict[GridCell, tuple[float, float, float]]":
@@ -502,10 +559,12 @@ class QuadGrid:
         return {at: Point(*xyz) for at, xyz in self.coordinates.items()}
 
     def cells(self) -> "list[tuple[GridCell, ...]]":
-        """The corners of each quad: first along y, then back along x, so
-        the element's local axes are the global ones."""
+        """The corners of each quad, from ``(i, j)`` round to the side that
+        points its local z along normal."""
+        up = self.normal == "+z"
         return [
-            ((i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j))
+            ((i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j)) if up
+            else ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))
             for i in range(len(self.xs) - 1)
             for j in range(len(self.ys) - 1)
         ]
@@ -517,22 +576,32 @@ class QuadGrid:
         )
 
 
-def quad_grid(xs: "Sequence[float]", ys: "Sequence[float]", z: float = 0.0) -> QuadGrid:
+def quad_grid(
+    xs: "Sequence[float]",
+    ys: "Sequence[float]",
+    z: float = 0.0,
+    *,
+    normal: Normal = "+z",
+) -> QuadGrid:
     """A mesh of rectangular quads over the node lines xs and ys.
 
     ::
 
         grid = quad_grid(graded_axis(8.0, size=0.1, fine=(0, 1.5), coarse=0.5),
                          graded_axis(8.0, size=0.1, fine=(0, 1.5), coarse=0.5))
-        nodes = {at: model.node(point) for at, point in grid.points.items()}
-        for cell in grid.cells():
-            model.quad([nodes[at] for at in cell], material=slab,
-                       thickness=200)
+        nodes = model.nodes(grid)
+        model.quads(nodes, material=slab, thickness=200)
 
-    The corners run from ``(i, j)`` along +y and then along +x, so each
-    quad's local x, y and z are the global X, Y and Z (``AGENTS.md`` has how
-    the other order turns them). A support or a load is placed by coordinate,
-    on the nodes or cells the model script picks out of coordinates.
+    normal
+        The global direction of each quad's local z. With ``"+z"`` the local
+        x, y and z are the global X, Y and Z. With ``"-z"`` local x is still
+        global X, and local y and z are reversed. A bedding that carries no
+        tension must lie on the local +z side, along gravity, or ASE stops
+        with error 449: use ``"+z"`` where gravity is ``"+z"``, and ``"-z"``
+        where gravity is ``"-z"``.
+
+    A support or a load is placed by coordinate: see :meth:`Model.nodes` and
+    :meth:`NodeGrid.select`.
 
     Layer 3 does not write SOFiMSHA's own generator, for the reason
     :func:`brick_grid` gives: every node here is a handle.
@@ -540,7 +609,110 @@ def quad_grid(xs: "Sequence[float]", ys: "Sequence[float]", z: float = 0.0) -> Q
     for name, axis in (("xs", xs), ("ys", ys)):
         if len(axis) < 2 or any(b <= a for a, b in zip(axis, axis[1:])):
             raise ValueError(f"{name} must rise, with at least two values: {list(axis)}")
-    return QuadGrid(tuple(float(x) for x in xs), tuple(float(y) for y in ys), float(z))
+    if normal not in ("+z", "-z"):
+        raise ValueError(f'normal is "+z" or "-z", not {normal!r}')
+    return QuadGrid(
+        tuple(float(x) for x in xs), tuple(float(y) for y in ys), float(z), normal
+    )
+
+
+# --------------------------------------------------------------------------
+# The nodes of a grid, found again by position
+# --------------------------------------------------------------------------
+
+Index = TypeVar("Index", GridIndex, GridCell)
+
+#: How near a coordinate has to be to count as the one asked for, in metres.
+#: Grid coordinates are rounded to the nanometre, so 0.8 / 6 is not exact.
+_SAME_PLACE = 1e-6
+
+
+@dataclass(frozen=True, eq=False)
+class NodeGrid(Mapping[Index, NodeRef]):
+    """The nodes :meth:`Model.nodes` defined over a grid.
+
+    A mapping from grid index to node, ``nodes[i, j]`` or ``nodes[i, j, k]``.
+    :meth:`select` finds nodes by coordinate. grid is the :class:`BrickGrid`
+    or :class:`QuadGrid` it was made from.
+    """
+
+    grid: "BrickGrid | QuadGrid"
+    nodes: "Mapping[Index, NodeRef]"
+
+    def __getitem__(self, at: Index) -> NodeRef:
+        return self.nodes[at]
+
+    def __iter__(self) -> "Iterator[Index]":
+        return iter(self.nodes)
+
+    def __len__(self) -> int:
+        return len(self.nodes)
+
+    def select(
+        self,
+        *,
+        x: "float | Zone | None" = None,
+        y: "float | Zone | None" = None,
+        z: "float | Zone | None" = None,
+    ) -> "list[NodeRef]":
+        """The nodes at a position, in grid order.
+
+        Each of x, y and z is one global coordinate in metres, or a range
+        ``(low, high)`` that includes both ends. One left out is not
+        checked::
+
+            end = nodes.select(x=LENGTH)
+            patch = nodes.select(x=WIDTH, y=(0.4, 0.6), z=(-0.20, -0.05))
+
+        A selection that finds no node raises ``ValueError``, because a load
+        or a support on nothing is a mistake the deck does not show.
+        """
+        wanted = [_span(name, value) for name, value in (("x", x), ("y", y), ("z", z))]
+        coordinates: Mapping[Any, tuple[float, float, float]] = self.grid.coordinates
+        found = [
+            node
+            for at, node in self.nodes.items()
+            if all(
+                low - _SAME_PLACE <= value <= high + _SAME_PLACE
+                for value, (low, high) in zip(coordinates[at], wanted)
+            )
+        ]
+        if not found:
+            raise ValueError(f"no node of the grid lies at x={x}, y={y}, z={z}")
+        return found
+
+
+def _span(name: str, value: "float | Zone | None") -> "tuple[float, float]":
+    """One coordinate, a range, or nothing, as a range."""
+    if value is None:
+        return -math.inf, math.inf
+    low, high = value if isinstance(value, (tuple, list)) else (value, value)
+    if low > high:
+        raise ValueError(f"the range {name}={value} must run from low to high")
+    return low, high
+
+
+def _cells_within(grid: QuadGrid, x: "Zone | None", y: "Zone | None") -> list[Any]:
+    """The cells of grid inside two ranges, none of them cut by an end."""
+    sides = []
+    for name, value, axis in (("x", x, grid.xs), ("y", y, grid.ys)):
+        low, high = _span(name, value)
+        for bound in (low, high):
+            if axis[0] < bound < axis[-1] and all(
+                abs(bound - line) > _SAME_PLACE for line in axis
+            ):
+                raise ValueError(
+                    f"{name}={bound} cuts through an element; "
+                    "end the range on a node line of the grid"
+                )
+        sides.append({
+            i for i, (a, b) in enumerate(zip(axis, axis[1:]))
+            if low - _SAME_PLACE <= a and b <= high + _SAME_PLACE
+        })
+    cells = [c for c in grid.cells() if c[0][0] in sides[0] and c[0][1] in sides[1]]
+    if not cells:
+        raise ValueError(f"no element of the grid lies within x={x}, y={y}")
+    return cells
 
 
 class Elements(ModelCore):
@@ -672,6 +844,44 @@ class Elements(ModelCore):
             caption=caption,
         )
         return ref
+
+    def nodes(
+        self,
+        grid: "BrickGrid | QuadGrid",
+        *,
+        fix: "Callable[[Point], Support | None] | None" = None,
+        caption: str | None = "Nodes",
+        **extra: Any,
+    ) -> "NodeGrid[Any]":
+        """Define every node of a grid, and return them by index and position.
+
+        grid comes from :func:`brick_box`, :func:`brick_grid` or
+        :func:`quad_grid`. The nodes are numbered in its order, k fastest::
+
+            nodes = model.nodes(grid, fix=lambda p: "fixed" if p.z == 0 else None)
+            model.bricks(nodes, material=concrete)
+            case.node_load(nodes.select(x=LENGTH), "gravity", 10)
+
+        fix
+            A function that takes the position of a node, a :class:`Point` in
+            metres, and returns its support as :meth:`node` takes it, or
+            ``None`` for a free node.
+
+        extra is given to every node. Elements follow with :meth:`bricks` or
+        :meth:`quads`, in one or more groups over the same nodes.
+        """
+        if fix is not None and not callable(fix):
+            raise TypeError(
+                "fix is a function of the node's position, such as "
+                f'lambda p: "fixed" if p.z == 0 else None, not {fix!r}'
+            )
+        points: Mapping[Any, Point] = grid.points
+        return NodeGrid(grid, {
+            at: self.node(
+                point, fix=fix(point) if fix else None, caption=caption, **extra
+            )
+            for at, point in points.items()
+        })
 
     def beam_element(
         self,
@@ -829,8 +1039,8 @@ class Elements(ModelCore):
             ``BMAT`` of its material, which is how a solid is put on the soil.
             See :func:`~bearskin.settings.element_stiffness`.
 
-        A structured mesh is a loop at the call site, as for :meth:`brick`,
-        and the element number is subject to the same group offset. The
+        A structured mesh is :meth:`quads` over a :func:`quad_grid`. The
+        element number is subject to the same group offset. The
         number in a model given whole under ``group_divisor=1000`` is the
         one written here, which is how ``QUAD 3004`` lands in group 3.
 
@@ -869,6 +1079,74 @@ class Elements(ModelCore):
         )
         return ref
 
+    def quads(
+        self,
+        nodes: "NodeGrid[GridCell]",
+        *,
+        x: "Zone | None" = None,
+        y: "Zone | None" = None,
+        material: MaterialRef | None = None,
+        reinforcement: MaterialRef | None = None,
+        thickness: "Number | Sequence[Number] | None" = None,
+        position: "ElementPosition | Any" = None,
+        stiffness: "ElementStiffness | Any" = None,
+        caption: str | None = "Plane elements",
+        **extra: Any,
+    ) -> list[QuadRef]:
+        """Define the plane elements of a :func:`quad_grid`.
+
+        nodes is what :meth:`nodes` returned for the grid. x and y limit the
+        elements to a range ``(low, high)`` in metres, so two groups can
+        share the nodes between them::
+
+            with model.element_group(1):
+                model.quads(nodes, x=(0, 2), material=concrete, thickness=500)
+            with model.element_group(2):
+                model.quads(nodes, x=(2, 4), material=concrete, thickness=750)
+
+        A range must end on a node line. One that cuts through an element
+        raises ``ValueError``. The other arguments are given to every
+        element, as :meth:`quad` takes them; thickness is in millimetres.
+        The grid's normal sets the direction of local z.
+        """
+        if not isinstance(nodes.grid, QuadGrid):
+            raise TypeError("these are the nodes of a brick grid; call bricks()")
+        return [
+            self.quad(
+                [nodes[at] for at in cell],
+                material=material,
+                reinforcement=reinforcement,
+                thickness=thickness,
+                position=position,
+                stiffness=stiffness,
+                caption=caption,
+                **extra,
+            )
+            for cell in _cells_within(nodes.grid, x, y)
+        ]
+
+    def bricks(
+        self,
+        nodes: "NodeGrid[GridIndex]",
+        *,
+        material: MaterialRef | None = None,
+        caption: str | None = "Solid elements",
+        **extra: Any,
+    ) -> list[BrickRef]:
+        """Define the solid elements of a :func:`brick_box` or :func:`brick_grid`.
+
+        nodes is what :meth:`nodes` returned for the grid. material and
+        extra are given to every element, as :meth:`brick` takes them.
+        """
+        if not isinstance(nodes.grid, BrickGrid):
+            raise TypeError("these are the nodes of a quad grid; call quads()")
+        return [
+            self.brick(
+                [nodes[at] for at in cell], material=material, caption=caption, **extra
+            )
+            for cell in nodes.grid.cells()
+        ]
+
     def brick(
         self,
         corners: "Sequence[NodeRef]",
@@ -885,8 +1163,9 @@ class Elements(ModelCore):
         one above the first. material (``MNO``) is the material of the
         element; SOFiSTiK takes material 1 without it.
 
-        A structured block of them is :func:`brick_grid` and two loops at the
-        call site; the function says why it is not SOFiMSHA's own generator.
+        A structured block of them is :meth:`bricks` over a
+        :func:`brick_box`; :func:`brick_grid` says why it is not SOFiMSHA's
+        own generator.
 
         A model may give its solids here and still have a structural system
         that SOFiMSHC meshes, as a beam of hexahedra beside a beam of

@@ -39,7 +39,7 @@ prints the deck, as every other example does.
 from __future__ import annotations
 
 from bearskin.cli import main
-from bearskin.model import Model, Point, brick_grid
+from bearskin.model import Model, Point, brick_box
 from bearskin.run import Result
 
 HEADER = """A cantilever slab of hexahedra, twice: right- and left-handed bricks.
@@ -68,20 +68,6 @@ LEFT_HANDED = 2
 CASE = 1
 
 
-def _slab(y0: float, *, right_handed: bool) -> tuple[list[Point], tuple[int, int, int]]:
-    """The eight corners of one slab, and its divisions in their order."""
-    m, n, k = DIVISIONS
-    if right_handed:
-        plan = [(0, y0), (LENGTH, y0), (LENGTH, y0 + WIDTH), (0, y0 + WIDTH)]
-        divisions = (m, n, k)
-    else:
-        plan = [(0, y0), (0, y0 + WIDTH), (LENGTH, y0 + WIDTH), (LENGTH, y0)]
-        divisions = (n, m, k)
-    top = [Point(x, y, 0) for x, y in plan]
-    below = [Point(x, y, THICKNESS) for x, y in plan]
-    return top + below, divisions
-
-
 def build() -> Model:
     model = Model(header=HEADER)
 
@@ -91,20 +77,16 @@ def build() -> Model:
     model.system("spatial", group_divisor=10000, gravity="+z")
 
     loading = model.load_case(model.action("Q"), "End load", no=CASE)
-    for y0, right_handed, group in (
-        (RIGHT_HANDED_Y, True, RIGHT_HANDED),
-        (LEFT_HANDED_Y, False, LEFT_HANDED),
+    for y0, order, group in (
+        (RIGHT_HANDED_Y, "xyz", RIGHT_HANDED),
+        (LEFT_HANDED_Y, "yxz", LEFT_HANDED),
     ):
-        corners, divisions = _slab(y0, right_handed=right_handed)
-        grid = brick_grid(corners, divisions)
-        nodes = {
-            at: model.node(point, fix="fixed" if grid.coordinates[at][0] == 0 else None)
-            for at, point in grid.points.items()
-        }
+        grid = brick_box(Point(0, y0, 0), Point(LENGTH, y0 + WIDTH, THICKNESS),
+                         DIVISIONS, order=order)
+        nodes = model.nodes(grid, fix=lambda p: "fixed" if p.x == 0 else None)
         model.element_group(group)
-        for cell in grid.cells():
-            model.brick([nodes[at] for at in cell], material=concrete)
-        end = [node for at, node in nodes.items() if grid.coordinates[at][0] == LENGTH]
+        model.bricks(nodes, material=concrete)
+        end = nodes.select(x=LENGTH)
         loading.node_load(end, "gravity", LOAD / len(end))
 
     model.analyse([loading])

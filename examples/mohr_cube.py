@@ -24,7 +24,7 @@ from __future__ import annotations
 import math
 
 from bearskin.cli import main
-from bearskin.model import Model, Mohr, Point, brick_grid
+from bearskin.model import Model, Mohr, Point, brick_box
 from bearskin.values import Q
 
 HEADER = """A Mohr-Coulomb cube in unconfined compression, to its limit load."""
@@ -61,9 +61,7 @@ def build() -> Model:
     # -- the cube ---------------------------------------------------------
     # Z points down: the base is at z = 0 and the top at z = -EDGE.
     model.system("spatial", group_divisor=1000, gravity="+z")
-    base = [Point(0, 0), Point(EDGE, 0), Point(EDGE, EDGE), Point(0, EDGE)]
-    top = [Point(p.x, p.y, -EDGE) for p in base]
-    grid = brick_grid(base + top, (1, 1, 1))
+    grid = brick_box(Point(0, 0, 0), Point(EDGE, EDGE, -EDGE), (1, 1, 1))
 
     # A smooth base: every base node is held vertically and free to slide,
     # and two of them hold just enough to stop the cube moving as a body.
@@ -77,17 +75,14 @@ def build() -> Model:
             return ["uy", "uz"]
         return ["uz"]
 
-    nodes = {at: model.node(point, fix=support(point))
-             for at, point in grid.points.items()}
+    nodes = model.nodes(grid, fix=support)
     model.element_group(1, title="Soil")
-    for cell in grid.cells():
-        model.brick([nodes[at] for at in cell], material=soil)
+    model.bricks(nodes, material=soil)
 
     # -- the pressure -----------------------------------------------------
     # A quarter of the force on each corner of the top face. On one linear
     # hexahedron that is the uniform pressure exactly.
-    corners = [node for at, node in nodes.items()
-               if grid.coordinates[at][2] == -EDGE]
+    corners = nodes.select(z=-EDGE)
     pressure = model.load_case(title="Pressure", no=1)
     pressure.node_load(corners, "gravity", PRESSURE * EDGE**2 / len(corners))
 

@@ -12,6 +12,12 @@ version may change the layer-3 API.
 - `Model` derives `CTRL MESH` from the geometry: volumes, then areas, then
   lines and points. `model.sofimshc.control(meshing=...)` still overrides it,
   and `element_shape` no longer needs it.
+- Structured meshes without loops: `brick_box()` divides a box along the
+  global axes, `model.nodes()` defines the nodes of a grid, and
+  `model.bricks()` and `model.quads()` the elements on them.
+  `nodes.select(x=..., y=..., z=...)` finds nodes by coordinate, and raises
+  when there are none.
+- `quad_grid(normal="-z")` turns the local z of every quad.
 
 ### Changed
 
