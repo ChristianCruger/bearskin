@@ -49,6 +49,25 @@ def test_arithmetic_noise_does_not_make_a_second_point(x):
         assert sketch.point(Point(x)) == sketch.point(Point(x + noise))
 
 
+@pytest.mark.parametrize("a, b", [
+    (0.48e-6, 0.52e-6), (-0.4e-6, 0.4e-6), (0.99e-6, 1.01e-6), (0.1e-6, 1.05e-6),
+])
+def test_positions_within_the_tolerance_are_one_point_in_either_order(a, b):
+    for first, second in ((a, b), (b, a)):
+        sketch = _model().sketch()
+        assert sketch.point(Point(first)) == sketch.point(Point(second))
+
+
+def test_a_later_point_does_not_change_what_a_position_means():
+    """A supported edge must stay the edge its corners name."""
+    sketch = _model().sketch()
+    near = Point(0.505e-6)
+    supported = sketch.line(near, B, fix="pinned")
+    for x in (0, -0.6e-6, 1.6e-6, 1.2e-6):
+        sketch.point(Point(x))
+    assert sketch.line(near, B) == supported
+
+
 def test_a_millimetre_is_another_point():
     sketch = _model().sketch()
     assert sketch.point(Point(1)) != sketch.point(Point(1.001))

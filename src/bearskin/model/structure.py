@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from itertools import product
+from math import floor
 from typing import TYPE_CHECKING, Any, Literal, Mapping, Sequence
 
 from ..settings import (
@@ -447,6 +448,9 @@ class Axis:
 
 #: Two coordinates this close, in metres, are one position of a sketch. It is
 #: far above the rounding of Python's arithmetic and far below any dimension.
+_SKETCH_TOLERANCE = 1e-6
+
+#: The deck writes the coordinates of a sketch to the same micrometre.
 _SKETCH_DECIMALS = 6
 
 
@@ -468,7 +472,7 @@ class Sketch:
     The line from b to c is declared once, and bounds both.
 
     A position is a :class:`Point`, or the :class:`PointRef` of a point that
-    exists. Two positions within a micrometre or so are the same one. The
+    exists. Two positions within a micrometre along each axis are the same one. The
     coordinates must be plain numbers, because the sketch compares them.
 
     It knows only what is asked of it:
@@ -483,7 +487,9 @@ class Sketch:
 
     def __init__(self, model: "Structure") -> None:
         self._model = model
-        self._points: "dict[tuple[float, ...], PointRef]" = {}
+        #: By cell of the tolerance's size: the order of declaration, the
+        #: position as it was given, and the point.
+        self._points: "dict[tuple[int, ...], tuple[int, list[float], PointRef]]" = {}
         self._lines: "dict[frozenset[int], LineRef]" = {}
 
     def point(self, at: "Point | PointRef", **options: Any) -> PointRef:
@@ -509,20 +515,26 @@ class Sketch:
                     f"numbers in metres, not {value!r}"
                 )
             here.append(value)
-        # Noise can put one position on either side of a rounding boundary,
-        # so look on both.
-        noise = 10.0 ** -(_SKETCH_DECIMALS + 2)
-        for key in product(*(
-            (round(v - noise, _SKETCH_DECIMALS), round(v + noise, _SKETCH_DECIMALS))
-            for v in here
-        )):
-            if key in self._points:
-                found = self._points[key]
-                _unchanged(f"point {found.no}", options)
-                return found
+        # One point at most in each cell of the tolerance's size, so a match is
+        # in this cell or one beside it. The first declared wins, not the
+        # nearest: a point added later must not change what a position means.
+        cell = [floor(v / _SKETCH_TOLERANCE) for v in here]
+        near = [
+            self._points[key]
+            for key in product(*((c - 1, c, c + 1) for c in cell))
+            if key in self._points
+        ]
+        matches = [
+            (order, ref) for order, there, ref in near
+            if all(abs(v - w) <= _SKETCH_TOLERANCE for v, w in zip(here, there))
+        ]
+        if matches:
+            _, found = min(matches, key=lambda match: match[0])
+            _unchanged(f"point {found.no}", options)
+            return found
         x, y, z = (round(v, _SKETCH_DECIMALS) for v in here)
         ref = self._model.point(x, y, z, **options)
-        self._points[x, y, z] = ref
+        self._points[tuple(cell)] = (len(self._points), here, ref)
         return ref
 
     def line(
