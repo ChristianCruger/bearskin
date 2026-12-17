@@ -54,7 +54,7 @@ def _lines(gravity: str, kind: str = "spatial", extras=()) -> Model:
 
 def _beams(gravity: str, extras=()) -> Model:
     model, section = _model()
-    model.element_system("spatial", group_divisor=1000, gravity=gravity)
+    model.system("spatial", group_divisor=1000, gravity=gravity)
     with model.element_group(1, title="Beams"):
         for k, (d, extra) in enumerate([*((d, {}) for d in DIRECTIONS), *extras], 1):
             a = model.node(0, 30 * k, 0, fix="fixed", no=2 * k - 1)
@@ -195,7 +195,7 @@ def test_a_section_the_viewer_cannot_place_is_counted_once():
 
 def test_a_section_no_record_gives_is_counted():
     model = Model(trace=False)
-    model.element_system("spatial", gravity="+z")
+    model.system("spatial", gravity="+z")
     model.beam_element(model.node(0, no=1), model.node(5, no=2), section=7)
     drawn = scene(model.deck())
     assert list(drawn["skipped"]) == ["section 7 outline: no record the viewer reads gives it"]

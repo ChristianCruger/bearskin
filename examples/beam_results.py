@@ -46,7 +46,7 @@ def assemble() -> Beam:
 
     # Gravity along -z, so a "gravity" load acts down and z = 0 is the beam axis.
     model.system("spatial", gravity="-z")
-    model.sofimshc.control(meshing="beams", element_size=0.5)
+    model.sofimshc.control(element_size=0.5)
     # The first support also holds the twist about the beam axis; without
     # it the beam can spin on its supports and ASE reports a rigid body mode.
     first, others = ["ux", "uy", "uz", "rx"], ["uy", "uz"]

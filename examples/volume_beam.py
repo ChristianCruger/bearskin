@@ -165,7 +165,7 @@ def build() -> Model:
     # -- beam 10, of tetrahedra -------------------------------------------
     # Z points down, as the original says with GDIR POSZ.
     model.system("spatial", group_divisor=100000, gravity="+z")
-    model.sofimshc.control(meshing="beams_shells_and_volumes", element_size=MESH_SIZE)
+    model.sofimshc.control(element_size=MESH_SIZE)
     _tetrahedral_beam(model, concrete)
 
     # -- beam 20, of hexahedra --------------------------------------------
@@ -173,7 +173,6 @@ def build() -> Model:
     # down the near end, along the near side, back up, then the same four on
     # the far side. So the first division is through the depth, the second
     # along the span and the third across.
-    model.block("SOFIMSHA", "Solid elements")
     near = [Point(0, OFFSET), Point(0, OFFSET, -DEPTH),
             Point(SPAN, OFFSET, -DEPTH), Point(SPAN, OFFSET)]
     far = [Point(p.x, OFFSET + WIDTH, p.z) for p in near]

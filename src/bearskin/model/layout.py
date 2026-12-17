@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import functools
 import inspect
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Iterator, Sequence
+
+from ..emit import Record
+from ..values import render_value
 
 if TYPE_CHECKING:
     from ..emit import Node
@@ -18,10 +22,10 @@ if TYPE_CHECKING:
 CANONICAL_ORDER = [
     "AQUA",
     "SOFIMSHC",
-    # SOFIMSHA runs *after* SOFIMSHC, not before it. It re-opens the database
-    # the mesh generator filled -- SYST REST -- to name secondary groups and
-    # result sets over elements that exist already. It is a post-processing
-    # pass on the mesh, not a second mesh generator.
+    # SOFIMSHA runs *after* SOFIMSHC, not before it. Where a model has both,
+    # it re-opens the database the mesh generator filled -- SYST REST -- to
+    # add elements to the mesh, or to name secondary groups and result sets
+    # over it.
     "SOFIMSHA",
     "SOFILOAD",
     # TENDON cuts its ducts with the finished mesh and sections, adds the
@@ -80,6 +84,10 @@ DEFAULT_TITLES = {
     "AQB": "Section Design",
 }
 
+#: The ``HEAD`` title of a SOFIMSHA block that defines elements rather than
+#: naming groups over a mesh.
+ELEMENTS_TITLE = "Elements"
+
 #: The ``HEAD`` title of the derived AQUA interpolation block.
 INTERPOLATION_TITLE = "Section Interpolation"
 
@@ -102,7 +110,8 @@ class BlockPlan:
     """
 
     module: str
-    title: str = ""
+    #: None is the default of the module, found when the deck is built.
+    title: str | None = None
     comment: str | None = None
     pad_top: bool = False
     pad_bottom: bool = False
@@ -169,6 +178,55 @@ class _Analysis:
 def _expand(node: Any) -> list[Node]:
     method = getattr(node, "nodes", None)
     return list(method()) if callable(method) else [node]
+
+
+def _statements(node: Any) -> Iterator[tuple[str, Sequence[str]]]:
+    """The name of every record a node writes, with the words of a ``CTRL``.
+
+    Enough to tell what a record is, whichever way it was written: by a
+    layer-3 method, through :meth:`Model.add`, or as the text of
+    :meth:`Model.raw`, where one record may hold several statements.
+    """
+    for record in _expand(node):
+        if not isinstance(record, Record):
+            continue
+        if record.args:
+            name = record.name.upper()
+            words = [render_value(value).strip("'\"").upper()
+                     for _, value in record.args] if name == "CTRL" else ()
+            yield name, words
+            continue
+        for line in record.name.upper().splitlines():
+            # What is quoted is a title, and may hold a $ or a ; of its own.
+            text = re.sub(r"'[^']*'|\"[^\"]*\"", "_", line).partition("$")[0]
+            for statement in text.split(";"):
+                if found := statement.split():
+                    yield found[0], found[1:]
+
+
+def _writes(entry: Entry, *names: str) -> bool:
+    """Whether an entry writes a record of one of these names."""
+    return any(name in names for name, _ in _statements(entry.node))
+
+
+def _open_block(
+    entries: list[Entry], *opening: Entry, latest: int | None = None
+) -> None:
+    """Insert entries at the head of their block, after its ``CTRL``/``ECHO``.
+
+    Only those declared first: ``CTRL REST`` says what a ``SYST REST`` after
+    it may delete, so a model that puts it ahead means it. latest is where
+    the model declared the entries, and they never move down from there.
+    """
+    key = (opening[0].module, opening[0].run)
+    at = next(
+        (i for i, e in enumerate(entries) if (e.module, e.run) == key
+         and not _writes(e, "CTRL", "ECHO")),
+        len(entries),
+    )
+    if latest is not None:
+        at = min(at, latest)
+    entries[at:at] = opening
 
 
 @dataclass

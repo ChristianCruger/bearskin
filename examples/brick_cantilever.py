@@ -88,7 +88,7 @@ def build() -> Model:
     model.code("EN", "199X-200X")
     concrete = model.concrete(grade="C30/37", no=1)
 
-    model.element_system("spatial", group_divisor=10000, gravity="+z")
+    model.system("spatial", group_divisor=10000, gravity="+z")
 
     loading = model.load_case(model.action("Q"), "End load", no=CASE)
     for y0, right_handed, group in (

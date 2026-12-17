@@ -99,7 +99,7 @@ def _cube(model: Model) -> list:
 
 def test_a_brick_names_its_eight_nodes_in_order():
     model = Model(trace=False)
-    model.element_system("spatial")
+    model.system("spatial")
     _cube(model)
     assert body(model, "SOFIMSHA")[-1] == "BRIC 1 1 2 3 4 5 6 7 8 MNO 1"
 
@@ -123,7 +123,7 @@ def test_elements_after_a_mesh_restart_it_once():
 
 def test_a_model_of_elements_alone_is_not_restarted():
     model = Model(trace=False)
-    model.element_system("spatial")
+    model.system("spatial")
     _cube(model)
     assert "SYST REST" not in body(model, "SOFIMSHA")
 
@@ -154,7 +154,7 @@ def test_a_volume_names_the_areas_that_close_round_it():
 
 def test_a_node_load_names_its_nodes():
     model = Model(trace=False)
-    model.element_system("spatial")
+    model.system("spatial")
     nodes = _cube(model)
     case = model.load_case(title="Patch")
     case.node_load(nodes[1], "PXX", -330)
@@ -179,7 +179,7 @@ def test_a_brick_load_takes_elements_or_groups():
 def test_a_brick_load_refuses_a_brick_handle():
     """A group offsets the number, so the handle would load the wrong one."""
     model = Model(trace=False)
-    model.element_system("spatial", group_divisor=1000)
+    model.system("spatial", group_divisor=1000)
     corners = [model.node(x, y, z) for z in (0, 1) for x, y in
                ((0, 0), (1, 0), (1, 1), (0, 1))]
     model.element_group(2)
@@ -295,7 +295,7 @@ def test_a_bemess_distribution_is_a_parameter_of_ctrl():
 
 def test_a_brick_on_a_node_nothing_declares_is_reported():
     model = Model(trace=False)
-    model.element_system("spatial")
+    model.system("spatial")
     nodes = [model.node(p) for p in UNIT_CUBE[:7]]
     model.brick([*nodes, 99])
     problems = check(model.deck())
@@ -306,7 +306,7 @@ def test_a_brick_on_a_node_nothing_declares_is_reported():
 
 def test_an_element_group_is_declared_and_may_be_opened_again():
     model = Model(trace=False)
-    model.element_system("spatial")
+    model.system("spatial")
     group = model.element_group(2)
     model.element_group(2)
     model.design_line(

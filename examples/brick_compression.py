@@ -91,8 +91,7 @@ def build() -> Model:
     # -- the block --------------------------------------------------------
     # Given as elements, so there is no SOFiMSHC block. Z points down, as the
     # original says with GDIR POSZ.
-    model.block("SOFIMSHA", "Solid elements")
-    model.element_system("spatial", group_divisor=10000, gravity="+z")
+    model.system("spatial", group_divisor=10000, gravity="+z")
 
     # The corners in the order BRIC reads them: round the base, then round
     # the top, the fifth corner above the first.

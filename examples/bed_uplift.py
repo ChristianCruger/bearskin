@@ -83,8 +83,7 @@ def build() -> Model:
 
     # -- the slab ---------------------------------------------------------
     # Given as elements, so there is no SOFiMSHC block. Z points down.
-    model.block("SOFIMSHA", "Slab")
-    model.element_system(
+    model.system(
         "spatial", group_divisor=50000, gravity="+z",
         xref=0, yref=0, zref=0, t11=1, t21=0, t31=0, t12=0, t22=-1, t32=0,
     )

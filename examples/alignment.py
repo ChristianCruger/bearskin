@@ -134,7 +134,7 @@ def build() -> Model:
     for number, (name, s) in enumerate(SUPPORTS.items(), start=1):
         supports[name] = model.point(axis.at(s), no=100 * number)
     model.lines(list(supports.values()), axis=axis, section=section, group=1)
-    model.sofimshc.control(meshing="beams", element_size=2.0)
+    model.sofimshc.control(element_size=2.0)
 
     # -- 4. the bearings ------------------------------------------------------------
     for name, support in supports.items():

@@ -102,7 +102,7 @@ def build() -> Model:
     # Z down. quad_grid gives each quad the global axes, and a bedding that
     # carries no tension must lie on the local +z face, along gravity: with
     # Z up ASE stops with error 449, "bedded quad points up".
-    model.element_system("spatial", group_divisor=100_000, gravity="+z")
+    model.system("spatial", group_divisor=100_000, gravity="+z")
     axis = graded_axis(HALF_SIDE, size=ELEMENT, fine=(0.0, FINE), coarse=COARSE)
     grid = quad_grid(axis, axis)
     nodes = {}

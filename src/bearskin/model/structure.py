@@ -9,10 +9,8 @@ from ..settings import (
     area_meshing,
     coupling,
     element_position,
-    gravity_direction,
     release,
     support,
-    system_type,
 )
 from ..values import Kw, Str
 from ._bindings import _bare, _reference, sofimshc
@@ -477,6 +475,18 @@ class Structure(ModelCore):
     ) -> None:
         """Define the global system: ``SYST``.
 
+        Every model calls it once, whether it is given as structural geometry
+        (:meth:`point`, :meth:`line`, :meth:`area`, :meth:`volume`) or as
+        elements (:meth:`node`, :meth:`beam_element`, :meth:`quad`,
+        :meth:`brick`). ``Model`` writes the record in the block of the module
+        that builds the system: SOFiMSHA for a model that declares no
+        structural geometry, and SOFiMSHC otherwise, with ``SYST REST`` in
+        SOFiMSHA if the model adds elements or groups to the mesh.
+
+        With structural geometry it also writes ``CTRL MESH`` for the highest
+        kind the model declares; see ``meshing`` in
+        :meth:`~bearskin.settings.MeshSettings.control` to say otherwise.
+
         kind (``TYPE``)
             How many degrees of freedom the system has. Default ``"spatial"``,
             the full 3D system. See :func:`~bearskin.settings.system_type` for
@@ -513,19 +523,9 @@ class Structure(ModelCore):
         Anything else ``SYST`` accepts goes through extra unchanged, most
         usefully ``fix``, the global default support condition.
 
-        Manual: ``sofimshc_1.pdf`` 3.4.
+        Manual: ``sofimshc_1.pdf`` 3.4, ``sofimsha_1.pdf`` 3.7.
         """
-        self._system_declared = True
-        self.add(
-            "SOFIMSHC",
-            sofimshc.syst(
-                system_type(kind),
-                gdiv=group_divisor,
-                gdir=gravity_direction(gravity),
-                **extra,
-            ),
-            group="system",
-        )
+        self._declare_system(kind, group_divisor, gravity, extra)
 
     def point(
         self,
@@ -825,9 +825,7 @@ class Structure(ModelCore):
             The material of the solid elements and the element group they
             land in.
 
-        SOFiMSHC meshes a volume with tetrahedra, and only when the system is
-        meshed with volumes: ``model.sofimshc.control(meshing=
-        "beams_shells_and_volumes")``, which is ``CTRL MESH 3``. The manual
+        SOFiMSHC meshes a volume with tetrahedra. The manual
         sends a structured mesh of hexahedra to SOFiMSHA instead; see
         :meth:`brick`.
 

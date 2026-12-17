@@ -638,6 +638,7 @@ def test_a_boundary_of_lines_and_points_together_is_refused():
 def meshed_model() -> Model:
     model = Model(trace=False)
     model.system("spatial", group_divisor=-1000)
+    model.point(0)
     return model
 
 
@@ -1201,7 +1202,8 @@ def test_the_design_parameters_follow_the_mesh():
     """A non-linear ASE run reads them as smeared reinforcement, so they
     cannot wait for BEMESS's canonical place after ASE."""
     model = Model(trace=False)
-    model.element_system("spatial")
+    model.system("spatial")
+    model.node(0)
     model.analyse()
     model.reinforcement_zone(top=[ShellLayer(diameter=10)])
     model.shell_design_load_cases(Kw("ULTI"))

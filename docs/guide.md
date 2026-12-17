@@ -18,7 +18,7 @@ sec = model.section(height=600, width=300, material=c30)
 
 # 2. Structural geometry (coordinates in m; state gravity explicitly)
 model.system("spatial", gravity="-z")
-model.sofimshc.control(meshing="beams", element_size=0.5)
+model.sofimshc.control(element_size=0.5)
 supports = [
     model.point(x, fix=["ux", "uy", "uz", "rx"] if i == 0 else ["uy", "uz"])
     for i, x in enumerate([0.0, 6.0, 12.0])
@@ -100,7 +100,7 @@ python -m bearskin.view my_model.py --summary # headless geometry, load, and che
 - `model.polygon_section(...)` — general / hollow / varying master section (`SECT`, `POLY`, `VERT`, `CIRC`, `SectionVariable`, `ShearCut`, `LineBars`, `CircleBars`, `PerimeterBars`, `Bar`, `NonEffective`). `later_parts=[SectionPart(stage, outline, material)]` casts the rest of the section later (`CS`): a flange on a web, a slab on a precast girder. It stays one beam element; `stages.groups(in_situ=...)` puts the wet weight on the earlier part. See `examples/composite_beam.py`
 
 ### Structural geometry (`SOFiMSHC`)
-- `model.system(kind, gravity=..., group_divisor=...)` — structural system (`SYST`)
+- `model.system(kind, gravity=..., group_divisor=...)` — the one system of every model, structural geometry or elements (`SYST`, in the block that needs it). `CTRL MESH` is derived from the geometry; `model.sofimshc.control(meshing=...)` overrides it
 - `model.coordinates(...)` — local/axis coordinate mode (`COOR`)
 - `model.axis(name, ...)` — geometric axis (`GAX`, `GAXA`, `GAXH`, `GAXP`, `GAXV` via `Axis` methods: `straight`, `arc`, `transition`, `elevation`, `placement`, `vary`, `at`)
 - `model.point(x, y=0, z=0, fix=..., ...)` — structural point (`SPT`), plus `model.point_spring(...)`, `model.point_coupling(...)`
@@ -110,7 +110,7 @@ python -m bearskin.view my_model.py --summary # headless geometry, load, and che
 - `model.group(no=..., ...)` — element group (`GRP`)
 
 ### Direct FE elements (`SOFiMSHA`)
-- `model.element_system(...)`, `model.element_group(...)` (returns `ElementGroup` context manager)
+- `model.system(...)` as above, `model.element_group(...)` (returns `ElementGroup` context manager)
 - `model.node(...)`, `model.beam_element(...)`, `model.spring(...)`, `model.quad(...)`, `model.brick(...)`
 - `model.secondary_group(...)`, `model.result_set(...)`
 - Pure mesh builders: `quad_grid(...)`, `brick_grid(...)`, `graded_axis(...)`, `selection_box(...)`

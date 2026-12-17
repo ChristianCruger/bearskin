@@ -69,7 +69,7 @@ def build() -> Model:
     # Z points down, so the live load PZZ acts downwards. The original states
     # no gravity and gets the same by default.
     model.system("spatial", group_divisor=1000, gravity="+z")
-    model.sofimshc.control(meshing="beams", element_size=0.15)
+    model.sofimshc.control(element_size=0.15)
 
     flange = [
         model.point(x, y)

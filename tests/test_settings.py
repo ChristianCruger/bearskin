@@ -117,11 +117,6 @@ def test_a_punching_type_is_a_word():
         punching_type("NO")
 
 
-def test_element_shape_needs_meshing():
-    with pytest.raises(TypeError, match="give meshing too"):
-        Model(trace=False).sofimshc.control(element_shape="quadrilateral")
-
-
 def test_reports_take_a_print_level():
     model = Model(trace=False)
     model.beam.report(all="yes", deflection="full")

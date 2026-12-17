@@ -155,7 +155,7 @@ def test_a_result_set_renders_as_its_name():
 
 def elements() -> Model:
     model = Model(trace=False)
-    model.element_system("spatial", group_divisor=1000, gravity="+z")
+    model.system("spatial", group_divisor=1000, gravity="+z")
     return model
 
 

@@ -382,7 +382,9 @@ def test_one_note_for_the_deck_not_one_for_each_load():
 
 def test_an_element_model_states_gravity_in_sofimsha():
     model = Model(trace=False)
-    model.element_system("spatial", gravity="+z")
+    model.system("spatial", gravity="+z")
+    model.node(0)
+    assert [b.module for b in model.deck().programs] == ["SOFIMSHA"]
     model.action("G")
     model.load_case("G", "dead").point_load(None, "PZZ", 1.0, at=Point(0))
     assert [p for p in model.check() if p.kind == "gravity"] == []

@@ -167,7 +167,7 @@ def build(elements: int = ELEMENTS) -> Model:
     # The beam's axis is the top of the girder, the origin of
     # the section, so it stays put when the centroid moves.
     model.system("spatial", gravity="+z", group_divisor=1000)
-    model.sofimshc.control(meshing="beams", element_size=GIRDER)
+    model.sofimshc.control(element_size=GIRDER)
     girders = model.group(10, title="Girders and deck")
     joints = model.group(40, title="End pieces and pier joint")
     temporary = model.group(91, title="Temporary supports")

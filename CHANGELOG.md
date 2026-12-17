@@ -7,6 +7,36 @@ version may change the layer-3 API.
 
 ## [Unreleased]
 
+### Added
+
+- `Model` derives `CTRL MESH` from the geometry: volumes, then areas, then
+  lines and points. `model.sofimshc.control(meshing=...)` still overrides it,
+  and `element_shape` no longer needs it.
+
+### Changed
+
+- `model.system()` serves every model. A model of nodes and elements alone
+  gets its `SYST` in SOFiMSHA.
+- A model with structural geometry that never stated `meshing` is now
+  meshed. Pass `meshing="off"` for the old result.
+- The SOFiMSHA block of a model that defines elements is titled "Elements".
+- A second call to `model.system()`, `element_system()` included, raises
+  `ValueError`.
+- `SYST` goes ahead of geometry declared before it.
+- An `element_shape` that no mesh can take raises `ValueError` when the deck
+  is built, not `TypeError` at the call.
+- `model.directive(after=...)` raises `ValueError` when the model writes no
+  such block, instead of dropping the line.
+
+### Deprecated
+
+- `model.element_system()`: call `model.system()`.
+
+### Fixed
+
+- `SYST REST` is written also when the elements are declared before the
+  system, and in every later SOFiMSHA block of a model that has several.
+
 ## [0.1.1]
 
 The first release on PyPI. It behaves as 0.1.0 does.

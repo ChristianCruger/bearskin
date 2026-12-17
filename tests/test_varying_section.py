@@ -461,7 +461,7 @@ def test_the_interpolation_comes_before_the_bemess_parameters():
     model = Model(trace=False)
     _beam(model, _box(model, SectionVariable("H", 1.0)))
     model.shell_reinforcement(top=ShellCover(main=50))
-    keys = model._block_order()
+    keys = model._block_order(model._placed())
     assert keys.index(("AQUA", INTERPOLATION_RUN)) + 1 == keys.index(
         ("BEMESS", -1)
     )

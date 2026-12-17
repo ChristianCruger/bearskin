@@ -55,7 +55,7 @@ def build() -> Model:
 
     # -- geometry -----------------------------------------------------------
     model.system("spatial", gravity="+z", group_divisor=1000)
-    model.sofimshc.control(meshing="beams", element_size=1.0)
+    model.sofimshc.control(element_size=1.0)
     abutment = model.point(0, fix=["ux", "uy", "uz", "rx"])
     pier = model.point(SPAN, fix=["uy", "uz"])
     far_abutment = model.point(2 * SPAN, fix=["uy", "uz"])
