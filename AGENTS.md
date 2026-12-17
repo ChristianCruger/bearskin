@@ -18,7 +18,8 @@ Never parse CADINP. Python is the source of truth; `.dat` is build output.
 pip install -e ".[dev]"                       # examples import the installed package
 python -m bearskin.generate                   # required once; layer 2 is not committed
 
-pytest                                        # whole suite
+pytest                                        # whole suite; runs SOFiSTiK, about 35 minutes
+pytest -m "not slow"                          # without the tests that run SOFiSTiK
 pytest tests/test_emit.py -q                  # one file
 pytest -k design_positions -q                 # one test by name
 
@@ -80,7 +81,7 @@ Calling convention (load-bearing for the byte-exact test):
 - **Positions are `Point(x, y, z)`, a `PointRef`/`NodeRef`, or `at_point(ref)`**, never bare numbers. A handle names its own kind (`GPT`/`SPT`), so accepting one is not guessing; a `Ref` must still never subclass `Point`.
 - **Material stresses are N/mm2 in layer 3**, material laws included; `_kn_per_m2()` converts what AQUA reads in kN/m2. The exception is `Model.bedding()` (`BMAT`), still kN/m2 (ROADMAP 23.5).
 - **Units:** section dimensions, slab thicknesses, covers, and bar diameters are in **mm**; positions and stations are in **m**. Always document units in docstrings and pass through self-rendering `Q(...)` / `Var` / `Expr` via `_millimetres()` / `_quantity()`.
-- **Optional-everything dataclasses & plain helpers:** never force fields a real workflow leaves to design, and prefer standalone pure helpers (like `design_positions`, `face_positions`, `brick_grid`, `quad_grid`) over mode-switching methods.
+- **Optional-everything dataclasses & plain helpers:** never force fields a real workflow leaves to design, and prefer standalone pure helpers (like `design_positions`, `face_positions`, `brick_box`, `quad_grid`) over mode-switching methods.
 - **`bearskin.settings`:** hand-written curated facades (`model.aqua`, `model.sofimshc`, `model.sofiload`, `model.decreator`, `model.maxima`, `model.beam`, `model.bemess`, `model.ase`) and single-keyword encoders. Explicit keyword-only parameters (no `**kwargs`), `None` means unset (`False` writes `NO`/`0`), manual section cited in docstring, declaration order matches manual order. Never curate an option by guessing without the PDF manual.
 
 ### Validation, Running, Summaries, Results & Discovery

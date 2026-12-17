@@ -146,6 +146,7 @@ def test_the_master_section_has_the_printed_area():
     assert shape.at().area / 1e6 == pytest.approx(15.930, abs=5e-4)
 
 
+@pytest.mark.slow
 @pytest.mark.skipif(ORIGINAL is None, reason="no aqua33_bridge.dat to run")
 def test_every_interpolated_section_has_the_printed_area(tmp_path):
     """33 sections, one per node, each to the five digits AQUA prints."""

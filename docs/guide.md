@@ -106,6 +106,7 @@ python -m bearskin.view my_model.py --summary # headless geometry, load, and che
 - `model.point(x, y=0, z=0, fix=..., ...)` — structural point (`SPT`), plus `model.point_spring(...)`, `model.point_coupling(...)`
 - `model.line(start, end, ...)` / `model.lines(points, closed=False, ...)` — structural lines (`SLN`), plus `model.line_support(...)`
 - `model.area(boundary, thickness=..., material=..., ...)` — structural area (`SAR`/`SARB`), plus `model.area_support(...)`
+- `sketch = model.sketch()` — geometry by position for areas that touch: `sketch.loop([Point(...), ...])` is the `boundary=` of one polygon, and an edge two polygons share is one `SLN`. `sketch.line(a, b, fix=...)` sets the options of an edge, before the areas that use it
 - `model.volume(areas, ...)` — structural volume (`SVO`/`SVOB`)
 - `model.group(no=..., ...)` — element group (`GRP`)
 
@@ -113,7 +114,8 @@ python -m bearskin.view my_model.py --summary # headless geometry, load, and che
 - `model.system(...)` as above, `model.element_group(...)` (returns `ElementGroup` context manager)
 - `model.node(...)`, `model.beam_element(...)`, `model.spring(...)`, `model.quad(...)`, `model.brick(...)`
 - `model.secondary_group(...)`, `model.result_set(...)`
-- Pure mesh builders: `quad_grid(...)`, `brick_grid(...)`, `graded_axis(...)`, `selection_box(...)`
+- Structured meshes: `nodes = model.nodes(grid, fix=lambda x, y, z: ...)`, then `model.bricks(nodes, ...)` or `model.quads(nodes, x=(0, 2), ...)`; `nodes.select(x=..., y=(low, high))` finds the nodes to load
+- Pure grid builders: `brick_box(start, end, divisions)`, `brick_grid(corners, divisions)`, `quad_grid(xs, ys, normal="+z")`, `graded_axis(...)`; and `selection_box(...)` for result sets
 
 ### Actions & loads (`SOFiLOAD`)
 - `model.action(kind, ...)` — action with EN 1990 combination factors (`ACT`)

@@ -99,26 +99,25 @@ def build() -> Model:
     model.bedding(slab, normal=BEDDING, tension_limit=0)
 
     # -- the mesh ---------------------------------------------------------
-    # Z down. quad_grid gives each quad the global axes, and a bedding that
-    # carries no tension must lie on the local +z face, along gravity: with
-    # Z up ASE stops with error 449, "bedded quad points up".
+    # Z down. The quads of quad_grid have their local z along global +z. A
+    # bedding that carries no tension must lie on that side, along gravity.
     model.system("spatial", group_divisor=100_000, gravity="+z")
     axis = graded_axis(HALF_SIDE, size=ELEMENT, fine=(0.0, FINE), coarse=COARSE)
     grid = quad_grid(axis, axis)
-    nodes = {}
-    for (i, j), point in grid.points.items():
-        # The two planes of symmetry: no displacement across them, and no
-        # rotation about the axis that lies in them.
+
+    # The two planes of symmetry: no displacement across them, and no
+    # rotation about the axis that lies in them.
+    def symmetry(x: float, y: float, z: float) -> list[str] | None:
         fix: list[str] = []
-        if i == 0:
+        if x == 0:
             fix += ["ux", "ry", "rz"]
-        if j == 0:
+        if y == 0:
             fix += ["uy", "rx", "rz"]
-        nodes[i, j] = model.node(point, fix=sorted(set(fix)) or None)
+        return sorted(set(fix)) or None
+
+    nodes = model.nodes(grid, fix=symmetry)
     model.element_group(0)
-    for cell in grid.cells():
-        model.quad([nodes[at] for at in cell], material=slab,
-                    thickness=THICKNESS * 1000)
+    model.quads(nodes, material=slab, thickness=THICKNESS * 1000)
 
     # -- the loading ------------------------------------------------------
     wheel = model.load_case(title="Wheel", no=1)

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from itertools import product
+from math import floor
 from typing import TYPE_CHECKING, Any, Literal, Mapping, Sequence
 
 from ..settings import (
@@ -444,6 +446,162 @@ class Axis:
         ]
 
 
+#: Two coordinates this close, in metres, are one position of a sketch. It is
+#: far above the rounding of Python's arithmetic and far below any dimension.
+_SKETCH_TOLERANCE = 1e-6
+
+#: The deck writes the coordinates of a sketch to the same micrometre.
+_SKETCH_DECIMALS = 6
+
+
+class Sketch:
+    """A memory of points and lines, so that areas that touch are joined.
+
+    SOFiSTiK joins two areas only if both name the same structural line at
+    their common edge. Two lines at the same place are not enough: the areas
+    look joined, but there is a cut between them, and no error says so.
+
+    Take two slab panels, side by side::
+
+        d ------ c ------ f
+        |        |        |
+        |  left  | right  |
+        |        |        |
+        a ------ b ------ e
+
+    Both have the edge from b to c, and it must be one line. Give the sketch
+    the corners of each panel, and it is::
+
+        a, b, c, d = Point(0, 0), Point(5, 0), Point(5, 5), Point(0, 5)
+        e, f = Point(9, 0), Point(9, 5)
+
+        sketch = model.sketch()
+        model.area(boundary=sketch.loop([a, b, c, d]), thickness=300)
+        model.area(boundary=sketch.loop([b, e, f, c]), thickness=300)
+
+    The sketch remembers every point and line it makes. When the second panel
+    asks for the edge from b to c, it gets the line the first one made.
+
+    Use it when two or more areas touch. One area, or a model of beams, does
+    not need it.
+
+    A corner is a :class:`Point` with plain numbers, or the :class:`PointRef`
+    of a point that exists. Two positions within a micrometre along each axis
+    are the same one.
+
+    What it does not do:
+
+    * It does not find a point or a line made with :meth:`Model.point` or
+      :meth:`Model.line`. To use such a point, pass its ``PointRef``.
+    * It does not cut a line at a point that lies on it. Where one area has a
+      corner in the middle of another area's edge, name that corner in both.
+    * It does not know about :meth:`Model.coordinates`, where the same numbers
+      are another place. Take a new sketch there.
+    """
+
+    def __init__(self, model: "Structure") -> None:
+        self._model = model
+        #: By cell of the tolerance's size: the order of declaration, the
+        #: position as it was given, and the point.
+        self._points: "dict[tuple[int, ...], tuple[int, list[float], PointRef]]" = {}
+        self._lines: "dict[frozenset[int], LineRef]" = {}
+
+    def point(self, at: "Point | PointRef", **options: Any) -> PointRef:
+        """The structural point at a position, declared the first time only.
+
+        options are those of :meth:`Model.point`, ``fix=`` among them. They
+        can only be given the first time: a point that exists is not changed,
+        so giving them again raises.
+        """
+        if isinstance(at, PointRef):
+            _unchanged(f"point {at.no}", options)
+            return at
+        if not isinstance(at, Point):
+            raise TypeError(
+                f"a position of a sketch is a Point or a PointRef, "
+                f"not {type(at).__name__}"
+            )
+        here: list[float] = []
+        for value in (at.x, at.y, at.z):
+            if not isinstance(value, (int, float)):
+                raise TypeError(
+                    f"a sketch compares coordinates, so they are plain "
+                    f"numbers in metres, not {value!r}"
+                )
+            here.append(value)
+        # One point at most in each cell of the tolerance's size, so a match is
+        # in this cell or one beside it. The first declared wins, not the
+        # nearest: a point added later must not change what a position means.
+        cell = [floor(v / _SKETCH_TOLERANCE) for v in here]
+        near = [
+            self._points[key]
+            for key in product(*((c - 1, c, c + 1) for c in cell))
+            if key in self._points
+        ]
+        matches = [
+            (order, ref) for order, there, ref in near
+            if all(abs(v - w) <= _SKETCH_TOLERANCE for v, w in zip(here, there))
+        ]
+        if matches:
+            _, found = min(matches, key=lambda match: match[0])
+            _unchanged(f"point {found.no}", options)
+            return found
+        x, y, z = (round(v, _SKETCH_DECIMALS) for v in here)
+        ref = self._model.point(x, y, z, **options)
+        self._points[tuple(cell)] = (len(self._points), here, ref)
+        return ref
+
+    def line(
+        self, start: "Point | PointRef", end: "Point | PointRef", **options: Any
+    ) -> LineRef:
+        """The structural line between two positions, declared the first time only.
+
+        The line from b to a is the line from a to b, in the direction it was
+        declared with. options are those of :meth:`Model.line`. They can only
+        be given the first time, so declare an edge that carries a support or
+        a section before the areas that share it::
+
+            sketch.line(a, b, fix="pinned")
+            model.area(boundary=sketch.loop([a, b, c, d]), thickness=300)
+        """
+        a, b = self.point(start), self.point(end)
+        if a.no == b.no:
+            raise ValueError(f"the line starts and ends at the same point, {a.no}")
+        key = frozenset((a.no, b.no))
+        if key in self._lines:
+            _unchanged(f"line {self._lines[key].no}", options)
+        else:
+            self._lines[key] = self._model.line(a, b, **options)
+        return self._lines[key]
+
+    def loop(self, corners: "Sequence[Point | PointRef]") -> list[LineRef]:
+        """The lines round a closed polygon, the last corner back to the first.
+
+        Ready to pass to :meth:`Model.area` as ``boundary=``. Do not repeat
+        the first corner at the end.
+        """
+        points = list(corners)
+        if len(points) < 3:
+            raise ValueError(
+                f"a closed loop of lines needs at least 3 points, got {len(points)}"
+            )
+        return [self.line(a, b) for a, b in zip(points, points[1:] + points[:1])]
+
+
+def _unchanged(what: str, options: "Mapping[str, Any]") -> None:
+    """Refuse options for an object of a sketch that is declared already.
+
+    A caption is no property of the object, so it is passed over.
+    """
+    given = [name for name, value in options.items()
+             if value is not None and name != "caption"]
+    if given:
+        raise ValueError(
+            f"{what} exists already, so {', '.join(given)} cannot be set: "
+            f"give it where the sketch first asks for the {what.split()[0]}"
+        )
+
+
 def _subdivision(divisions: int | None, element_size: float | None) -> Any:
     """The ``SDIV`` of a structural line: a count is negative, a size positive."""
     if divisions is not None and element_size is not None:
@@ -733,6 +891,16 @@ class Structure(ModelCore):
             caption=caption,
         )
         return ref
+
+    def sketch(self) -> Sketch:
+        """Start a sketch, which joins areas that touch.
+
+        Two areas are joined only if they share the line at their common
+        edge. Give the corners of each area to ``sketch.loop([a, b, c, d])``,
+        and pass what it returns as ``boundary=``: an edge that an earlier
+        area made is used again, not made twice. See :class:`Sketch`.
+        """
+        return Sketch(self)
 
     def area(
         self,

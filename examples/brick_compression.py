@@ -15,7 +15,7 @@ gives 1438, which the original's author puts down to the shear the block also
 carries.
 
 It exercises the solid-element part of layer 3: :func:`~bearskin.model.
-brick_grid` and :meth:`~bearskin.model.Model.brick` for the mesh,
+brick_box` and :meth:`~bearskin.model.Model.bricks` for the mesh,
 :meth:`~bearskin.model.LoadCase.node_load` for the loads, and
 :meth:`~bearskin.model.Model.volume_reinforcement` for BEMESS's ``DI3D``.
 
@@ -47,7 +47,7 @@ Run it::
 from __future__ import annotations
 
 from bearskin.cli import main
-from bearskin.model import Model, Point, ShellLayer, brick_grid
+from bearskin.model import Model, Point, ShellLayer, brick_box
 
 HEADER = """Compression reinforcement in a concrete block of solid elements.
 Rebuilt from bemess.dat/english/special/bric_design_compression.dat."""
@@ -57,7 +57,7 @@ Rebuilt from bemess.dat/english/special/bric_design_compression.dat."""
 WIDTH = 1.0
 DEPTH = 0.25
 
-#: Elements along y, along x and through the depth. The original's M, N, K.
+#: Elements along x, along y and through the depth.
 DIVISIONS = (10, 10, 5)
 
 #: The load: twelve nodes on the face x = 1 m, each pushed in -x by 330 kN.
@@ -69,15 +69,6 @@ PATCH_Z = (-0.20, -0.05)
 #: needs by hand, and what BEMESS asked for in the reference run.
 HAND_CHECK = 1247
 REFERENCE_DESIGN = 1438
-
-
-def _on_patch(xyz: tuple[float, float, float]) -> bool:
-    x, y, z = xyz
-    return (
-        x == WIDTH
-        and PATCH_Y[0] <= y <= PATCH_Y[1]
-        and PATCH_Z[0] <= z <= PATCH_Z[1]
-    )
 
 
 def build() -> Model:
@@ -93,25 +84,18 @@ def build() -> Model:
     # original says with GDIR POSZ.
     model.system("spatial", group_divisor=10000, gravity="+z")
 
-    # The corners in the order BRIC reads them: round the base, then round
-    # the top, the fifth corner above the first.
-    base = [Point(0, 0), Point(0, WIDTH), Point(WIDTH, WIDTH), Point(WIDTH, 0)]
-    top = [Point(p.x, p.y, -DEPTH) for p in base]
-    grid = brick_grid(base + top, DIVISIONS)
-
-    # The whole base is held.
-    nodes = {
-        at: model.node(point, fix="fixed" if grid.coordinates[at][2] == 0 else None)
-        for at, point in grid.points.items()
-    }
+    # The whole base is held. The original's M runs along y and its N along
+    # x, which the order keeps.
+    grid = brick_box(Point(0, 0, 0), Point(WIDTH, WIDTH, -DEPTH), DIVISIONS,
+                     order="yxz")
+    nodes = model.nodes(grid, fix=lambda x, y, z: "fixed" if z == 0 else None)
     model.element_group(1)
-    for cell in grid.cells():
-        model.brick([nodes[at] for at in cell], material=concrete)
+    model.bricks(nodes, material=concrete)
 
     # -- the loading ------------------------------------------------------
     restraint = model.action("Q")
     loading = model.load_case(restraint, "Restraint", no=2)
-    patch = [node for at, node in nodes.items() if _on_patch(grid.coordinates[at])]
+    patch = nodes.select(x=WIDTH, y=PATCH_Y, z=PATCH_Z)
     loading.node_load(patch, "global_x", NODE_LOAD)
 
     # -- the analysis -----------------------------------------------------

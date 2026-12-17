@@ -279,6 +279,20 @@ def _skip_without_bindings(exc: BindingsNotGenerated) -> NoReturn:
     raise exc
 
 
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Mark every `@needs_sofistik` test `slow`: it runs SOFiSTiK.
+
+    First, so that `-m "not slow"` sees the marker. A test that gets its run
+    another way, through a fixture that skips without an installation for
+    one, is marked `slow` by hand.
+    """
+    for item in items:
+        needs = getattr(getattr(item, "module", None), "needs_sofistik", None)
+        if needs is not None and needs.mark in item.iter_markers("skipif"):
+            item.add_marker(pytest.mark.slow)
+
+
 def pytest_report_header(config: pytest.Config) -> str:
     if collect_ignore:
         return (

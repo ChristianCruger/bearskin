@@ -216,6 +216,7 @@ def volume_beam(tmp_path_factory):
 HEXAHEDRA = (-6.01, -4.99)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("x", [1.0, 2.0, 4.0])
 def test_a_slice_of_the_beam_carries_the_statics(volume_beam, x):
     # Simply supported, q = 5 kN/m3 x 1.6 m2 = 8 kN/m: V = q(L/2 - x) and
@@ -238,6 +239,7 @@ def test_a_slice_of_the_beam_carries_the_statics(volume_beam, x):
     assert -r.vv == pytest.approx(q * (span / 2 - x), rel=2e-3, abs=0.01)
 
 
+@pytest.mark.slow
 def test_the_element_stresses_give_what_decreator_integrates(volume_beam):
     # DECREATOR integrates the same solids. Its shear agrees with a slice of
     # the element-centre stresses to the digit it stores. Its moment comes
@@ -261,6 +263,7 @@ def test_the_element_stresses_give_what_decreator_integrates(volume_beam):
     )
 
 
+@pytest.mark.slow
 def test_the_database_names_the_solids_and_their_stresses(volume_beam):
     from bearskin.cdb import Database
 
@@ -295,6 +298,7 @@ def block(tmp_path_factory):
     return example, result.cdb
 
 
+@pytest.mark.slow
 def test_element_stresses_keep_equilibrium_next_to_a_nodal_load(block):
     # The patch: twelve nodes of 330 kN on the face x = 1, in four rows at
     # z = -0.05 ... -0.20. A cut inside the bottom layer carries all twelve,
@@ -368,6 +372,7 @@ def test_a_slice_of_strains_has_no_section_forces_and_draws_in_per_mille():
     assert ax.figure.axes[-1].get_ylabel() == "ε_nn [‰]"
 
 
+@pytest.mark.slow
 def test_the_strains_of_a_run_are_the_stresses_over_the_moduli(block):
     # One cut, read twice from the element centres: as stresses and as
     # strains. tau / gamma is the shear modulus of C 40 in every polygon,
@@ -422,6 +427,7 @@ def test_a_principal_value_is_drawn_from_the_interpolated_tensor():
     assert np.allclose(values, np.abs(points[:, 0] - 0.5))
 
 
+@pytest.mark.slow
 def test_a_slice_refuses_a_handle_that_is_not_a_load_case(block):
     from bearskin.cdb import Database
     from bearskin.model import PointRef

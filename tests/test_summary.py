@@ -60,6 +60,7 @@ def test_model_summary_and_view_cli_summary(capsys):
     assert "LC 2 [Q]" in out
 
 
+@pytest.mark.slow
 @pytest.mark.skipif(
     not (is_generated() and has_sofistik),
     reason="needs SOFiSTiK installation and layer-2 bindings",

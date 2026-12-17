@@ -74,6 +74,7 @@ CHECKED = {
 }
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("case", sorted(CHECKED))
 def test_the_stacks_carry_what_the_shells_carry(models, case):
     from bearskin.stacks import FORCES
@@ -89,6 +90,7 @@ def test_the_stacks_carry_what_the_shells_carry(models, case):
         assert (np.sign(solid[carried, k]) == np.sign(shell[carried, k])).all(), name
 
 
+@pytest.mark.slow
 def test_the_shell_model_hogs_as_the_statics_say(models):
     # The comparison above would pass if both were wrong the same way. The
     # cantilever along x hogs, mxx = -P (L - x) / B, in the shell as well.

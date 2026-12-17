@@ -14,7 +14,7 @@ example:
   structural areas closing round it, ``SVO`` and ``SVOB`` -- that SOFiMSHC
   meshes at 0.2 m.
 * **Beam 20** is hexahedra, 6 x 67 x 6 of them, given element by element with
-  :func:`~bearskin.model.brick_grid` and :meth:`~bearskin.model.Model.brick`.
+  :func:`~bearskin.model.brick_box` and :meth:`~bearskin.model.Model.bricks`.
   SOFiMSHA adds them to the mesh SOFiMSHC built, and ``Model`` writes the
   ``SYST REST`` that keeps that mesh.
 
@@ -59,7 +59,7 @@ from bearskin.model import (
     Model,
     Point,
     StraightLine,
-    brick_grid,
+    brick_box,
     design_section,
 )
 from bearskin.settings import Support
@@ -82,8 +82,8 @@ LOAD = 5.0
 #: Longest element edge of the tetrahedral mesh, in metres.
 MESH_SIZE = 0.2
 
-#: Hexahedra of the second beam: through the depth, along the span, across.
-DIVISIONS = (6, 67, 6)
+#: Hexahedra of the second beam: along the span, across, through the depth.
+DIVISIONS = (67, 6, 6)
 
 #: Spacing of DECREATOR's design sections along each beam, in metres.
 STEP = 0.5
@@ -97,58 +97,38 @@ def _tetrahedral_beam(model: Model, concrete) -> None:
     """Beam 10: a structural volume SOFiMSHC meshes with tetrahedra."""
     mid = -DEPTH / 2
 
-    def corner(x: float, y: float, z: float):
-        return model.point(x=x, y=y, z=z)
+    # Two areas that meet share the structural line between them, or the
+    # surfaces do not close into one shell. The sketch declares each edge
+    # once, however many areas ask for it.
+    sketch = model.sketch()
 
     # The two end faces are cut at mid-height, because the support runs
     # along that line and a structural line must bound an area to carry it.
-    ends = {}
-    for x in (0.0, SPAN):
-        ends[x] = {
-            (y, z): corner(x, y, z) for y in (0.0, WIDTH) for z in (0.0, mid, -DEPTH)
-        }
-    a, b = ends[0.0], ends[SPAN]
-
-    # Two areas that meet share the structural line between them, or the
-    # surfaces do not close into one shell. So an edge is made once, the
-    # first time an area asks for it, and found again after that.
-    lines: dict = {}
-
-    def edge(p, q, fix=None):
-        key = frozenset((p.no, q.no))
-        if key not in lines:
-            lines[key] = model.line(p, q, fix=fix)
-        return lines[key]
+    a, b = (
+        {(y, z): sketch.point(Point(x, y, z))
+         for y in (0.0, WIDTH) for z in (0.0, mid, -DEPTH)}
+        for x in (0.0, SPAN)
+    )
 
     areas = []
-    for e, fix in ((a, "pinned"), (b, ["uz"])):
-        edge(e[0.0, mid], e[WIDTH, mid], fix=fix)
+    sides: list[tuple[dict, Support]] = [(a, "pinned"), (b, ["uz"])]
+    for e, fix in sides:
+        sketch.line(e[0.0, mid], e[WIDTH, mid], fix=fix)
         for upper, lower in ((0.0, mid), (mid, -DEPTH)):
-            areas.append(model.area(boundary=[
-                edge(e[0.0, upper], e[WIDTH, upper]),
-                edge(e[WIDTH, upper], e[WIDTH, lower]),
-                edge(e[WIDTH, lower], e[0.0, lower]),
-                edge(e[0.0, lower], e[0.0, upper]),
-            ]))
+            areas.append(model.area(boundary=sketch.loop(
+                [e[0.0, upper], e[WIDTH, upper], e[WIDTH, lower], e[0.0, lower]]
+            )))
 
     # The long faces. Each side has the end faces' two half-height edges at
     # its ends, so it is bounded by six lines.
     for y in (0.0, WIDTH):
-        areas.append(model.area(boundary=[
-            edge(a[y, 0.0], b[y, 0.0]),
-            edge(b[y, 0.0], b[y, mid]),
-            edge(b[y, mid], b[y, -DEPTH]),
-            edge(b[y, -DEPTH], a[y, -DEPTH]),
-            edge(a[y, -DEPTH], a[y, mid]),
-            edge(a[y, mid], a[y, 0.0]),
-        ]))
+        areas.append(model.area(boundary=sketch.loop(
+            [a[y, 0.0], b[y, 0.0], b[y, mid], b[y, -DEPTH], a[y, -DEPTH], a[y, mid]]
+        )))
     for z in (0.0, -DEPTH):
-        areas.append(model.area(boundary=[
-            edge(a[0.0, z], b[0.0, z]),
-            edge(b[0.0, z], b[WIDTH, z]),
-            edge(b[WIDTH, z], a[WIDTH, z]),
-            edge(a[WIDTH, z], a[0.0, z]),
-        ]))
+        areas.append(model.area(boundary=sketch.loop(
+            [a[0.0, z], b[0.0, z], b[WIDTH, z], a[WIDTH, z]]
+        )))
 
     model.volume(boundary=areas, material=concrete, group=1)
 
@@ -169,30 +149,23 @@ def build() -> Model:
     _tetrahedral_beam(model, concrete)
 
     # -- beam 20, of hexahedra --------------------------------------------
-    # The corners in the order BRIC reads them, as the original gives them:
-    # down the near end, along the near side, back up, then the same four on
-    # the far side. So the first division is through the depth, the second
-    # along the span and the third across.
-    near = [Point(0, OFFSET), Point(0, OFFSET, -DEPTH),
-            Point(SPAN, OFFSET, -DEPTH), Point(SPAN, OFFSET)]
-    far = [Point(p.x, OFFSET + WIDTH, p.z) for p in near]
-    grid = brick_grid(near + far, DIVISIONS)
+    # The original's first division goes through the depth, its second along
+    # the span and its third across, which the order keeps.
+    grid = brick_box(Point(0, OFFSET, 0), Point(SPAN, OFFSET + WIDTH, -DEPTH),
+                     DIVISIONS, order="zxy")
 
     # Held along the mid-height line of each end face, as beam 10 is.
-    def held(xyz: tuple[float, float, float]) -> Support | None:
-        x, _, z = xyz
+    def held(x: float, y: float, z: float) -> Support | None:
         if z != -DEPTH / 2:
             return None
-        return {0.0: "pinned", SPAN: ["uz"]}.get(x)
+        if x == 0:
+            return "pinned"
+        return ["uz"] if x == SPAN else None
 
     with model.numbers_from(node=BRICK_NODES):
-        nodes = {
-            at: model.node(point, fix=held(grid.coordinates[at]))
-            for at, point in grid.points.items()
-        }
+        nodes = model.nodes(grid, fix=held)
     hexahedra = model.element_group(2)
-    for cell in grid.cells():
-        model.brick([nodes[at] for at in cell], material=concrete)
+    model.bricks(nodes, material=concrete)
 
     # -- the loading ------------------------------------------------------
     variable = model.action("Q")

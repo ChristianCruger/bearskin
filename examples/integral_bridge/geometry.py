@@ -7,8 +7,8 @@ or on a stiff pile group.
 Every structural area is a polygon of corner coordinates. Areas that touch
 share their edges, and a shared edge has to be *one* structural line, or the
 mesh generator sees two coincident edges and the two areas are not joined.
-:class:`Sketch` is what makes that automatic: it hands out one point per
-coordinate and one line per pair of points, however many polygons ask.
+:class:`~bearskin.model.Sketch` makes that automatic: it hands out one point
+per position and one line per pair of points, however many polygons ask.
 
 The same rule applies where a wall stands on a footing or a column meets the
 deck. SOFiMSHC takes a line lying inside an area as a constraint on its mesh,
@@ -20,48 +20,20 @@ see the same node.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Sequence
 
-from bearskin.model import Area, GroupRef, LineRef, MaterialRef, Model, PointRef
+from bearskin.model import (
+    Area,
+    GroupRef,
+    LineRef,
+    MaterialRef,
+    Model,
+    Point,
+    PointRef,
+    Sketch,
+)
 
 from . import config
 from .materials import Materials
-
-Coordinate = tuple[float, float, float]
-
-
-class Sketch:
-    """One structural point per coordinate, one structural line per edge."""
-
-    def __init__(self, model: Model) -> None:
-        self.model = model
-        self._points: dict[Coordinate, PointRef] = {}
-        self._lines: dict[frozenset[PointRef], LineRef] = {}
-
-    def point(self, x: float, y: float, z: float) -> PointRef:
-        key = self._key(x, y, z)
-        if key not in self._points:
-            self._points[key] = self.model.point(*key)
-        return self._points[key]
-
-    def line(self, start: Coordinate, end: Coordinate) -> LineRef:
-        """The line between two coordinates, declared the first time only."""
-        a, b = self.point(*start), self.point(*end)
-        key = frozenset((a, b))
-        if key not in self._lines:
-            self._lines[key] = self.model.line(a, b)
-        return self._lines[key]
-
-    @staticmethod
-    def _key(x: float, y: float, z: float) -> Coordinate:
-        return (round(x, 6), round(y, 6), round(z, 6))
-
-    def loop(self, corners: Sequence[Coordinate]) -> list[LineRef]:
-        """The lines round a closed polygon, the last corner back to the first."""
-        return [
-            self.line(corners[i], corners[(i + 1) % len(corners)])
-            for i in range(len(corners))
-        ]
 
 
 @dataclass(frozen=True)
@@ -101,7 +73,7 @@ def build(model: Model, materials: Materials) -> Geometry:
     model.sofimshc.control(element_size=config.ELEMENT_SIZE)
 
     groups = _groups(model)
-    sketch = Sketch(model)
+    sketch = model.sketch()
     concrete = materials.concrete
 
     first, second = config.SPANS
@@ -121,9 +93,9 @@ def build(model: Model, materials: Materials) -> Geometry:
     heads: list[PointRef] = []
     for offset in config.COLUMNS:
         feet.append(model.point(x=pier, y=offset, z=0, fix="fixed"))
-        heads.append(sketch.point(pier, offset, top - config.DECK_THICKNESS / 2000))
+        heads.append(sketch.point(Point(pier, offset, top - config.DECK_THICKNESS / 2000)))
     for head, link, offset in zip(heads, groups.links, config.COLUMNS):
-        centre = sketch.point(pier, offset, top)
+        centre = sketch.point(Point(pier, offset, top))
         model.point_coupling(centre, ["ux", "uy", "rz"], to=head, group=link)
     for index in range(len(config.COLUMNS)):
         model.line(feet[index], heads[index], section=materials.column,
@@ -131,7 +103,7 @@ def build(model: Model, materials: Materials) -> Geometry:
     for head, link, offset in zip(heads, groups.links, config.COLUMNS):
         corners = _ring(pier, offset, top)
         for corner in corners:
-            sketch.point(*corner)
+            sketch.point(corner)
         for edge in sketch.loop(corners):
             model.line_support(
                 edge,
@@ -146,10 +118,12 @@ def build(model: Model, materials: Materials) -> Geometry:
     # rings and the coupled centre points at the column heads lie inside the
     # first cast, which SOFiMSHC takes as constraints on its mesh.
     joint = config.JOINT
+    start_left, start_right = Point(0.0, -half, top), Point(0.0, half, top)
+    joint_left, joint_right = Point(joint, -half, top), Point(joint, half, top)
+    end_left, end_right = Point(length, -half, top), Point(length, half, top)
     casts = (
-        [(0.0, -half, top), (joint, -half, top), (joint, half, top), (0.0, half, top)],
-        [(joint, -half, top), (length, -half, top), (length, half, top),
-         (joint, half, top)],
+        [start_left, joint_left, joint_right, start_right],
+        [joint_left, end_left, end_right, joint_right],
     )
     deck = tuple(
         model.area(
@@ -166,10 +140,9 @@ def build(model: Model, materials: Materials) -> Geometry:
         for index, (wall_x, into_span) in enumerate(((0.0, 1.0), (length, -1.0)))
     ]
 
-    left = [sketch.line((0.0, -half, top), (joint, -half, top)),
-            sketch.line((joint, -half, top), (length, -half, top))]
-    right = [sketch.line((0.0, half, top), (joint, half, top)),
-             sketch.line((joint, half, top), (length, half, top))]
+    left = [sketch.line(start_left, joint_left), sketch.line(joint_left, end_left)]
+    right = [sketch.line(start_right, joint_right),
+             sketch.line(joint_right, end_right)]
     return Geometry(
         groups,
         (deck[0], deck[1]),
@@ -202,8 +175,8 @@ def _abutment(
     top = config.DECK_LEVEL
     edge = half + config.FOOTING_OVERHANG
 
-    def at(u: float, y: float, z: float = 0.0) -> Coordinate:
-        return (wall_x + into_span * u, y, z)
+    def at(u: float, y: float, z: float = 0.0) -> Point:
+        return Point(wall_x + into_span * u, y, z)
 
     toe = config.TOE
     heel = -config.HEEL
@@ -234,12 +207,12 @@ def _abutment(
     return heel_area
 
 
-def _ring(x: float, y: float, z: float) -> list[Coordinate]:
+def _ring(x: float, y: float, z: float) -> list[Point]:
     """The rectangle round the column outline at one level."""
     dx = config.COLUMN_DEPTH / 2
     dy = config.COLUMN_WIDTH / 2
-    return [(x - dx, y - dy, z), (x + dx, y - dy, z),
-            (x + dx, y + dy, z), (x - dx, y + dy, z)]
+    return [Point(x - dx, y - dy, z), Point(x + dx, y - dy, z),
+            Point(x + dx, y + dy, z), Point(x - dx, y + dy, z)]
 
 
 def _bed(model: Model, area: Area, springs: GroupRef) -> None:
