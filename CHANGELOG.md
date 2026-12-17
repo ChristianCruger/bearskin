@@ -7,6 +7,8 @@ version may change the layer-3 API.
 
 ## [Unreleased]
 
+## [0.2.0]
+
 ### Added
 
 - `Model` derives `CTRL MESH` from the geometry: volumes, then areas, then
@@ -38,12 +40,14 @@ version may change the layer-3 API.
 
 ### Deprecated
 
-- `model.element_system()`: call `model.system()`.
+- `model.element_system()`: call `model.system()`. 0.3 removes it.
 
 ### Fixed
 
 - `SYST REST` is written also when the elements are declared before the
   system, and in every later SOFiMSHA block of a model that has several.
+- The layer-3 example in the README runs again; it used old parameter names.
+- The docstring of `model.bedding()` states the unit of `yield_stress`, kN/m2.
 
 ## [0.1.1]
 
@@ -90,6 +94,7 @@ The first public release.
 - Over twenty-five example models. Most rebuild a SOFiSTiK example deck and
   are compared with it by results.
 
-[Unreleased]: https://github.com/ChristianCruger/bearskin/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/ChristianCruger/bearskin/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/ChristianCruger/bearskin/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/ChristianCruger/bearskin/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/ChristianCruger/bearskin/releases/tag/v0.1.0

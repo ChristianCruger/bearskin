@@ -476,8 +476,8 @@ class Sketch:
         e, f = Point(9, 0), Point(9, 5)
 
         sketch = model.sketch()
-        model.area(boundary=sketch.loop([a, b, c, d]), thickness=300)
-        model.area(boundary=sketch.loop([b, e, f, c]), thickness=300)
+        model.area(boundary=sketch.loop([a, b, c, d]), thickness=300, material=c30)
+        model.area(boundary=sketch.loop([b, e, f, c]), thickness=300, material=c30)
 
     The sketch remembers every point and line it makes. When the second panel
     asks for the edge from b to c, it gets the line the first one made.
@@ -562,7 +562,7 @@ class Sketch:
         a section before the areas that share it::
 
             sketch.line(a, b, fix="pinned")
-            model.area(boundary=sketch.loop([a, b, c, d]), thickness=300)
+            model.area(boundary=sketch.loop([a, b, c, d]), thickness=300, material=c30)
         """
         a, b = self.point(start), self.point(end)
         if a.no == b.no:

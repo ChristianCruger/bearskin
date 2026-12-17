@@ -5,14 +5,13 @@ options an engineer actually sets a name, a type and a doc comment, so the
 editor answers the question instead::
 
     model.beam.control(moment_smoothing=True, forces="uniaxial")
-    model.sofimshc.control(meshing="beams", element_size=0.5)
+    model.sofimshc.control(element_size=0.5)
     model.beam.report(all="yes", deflection="full")
 
 emits::
 
     CTRL SMOO YES
     CTRL AXIA UNIA
-    CTRL MESH 1
     CTRL HMIN 0.5
     ECHO FULL YES
     ECHO DEFL FULL

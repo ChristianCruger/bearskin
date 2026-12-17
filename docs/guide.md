@@ -62,7 +62,7 @@ with result.database() as db:
 - **Always state `gravity=` on `model.system(...)`** (usually `gravity="-z"`). Without it, SOFiSTiK defaults gravity to `+Z` (downward) and `check()` flags any global-axis load (`PZZ`, etc.).
 - **3D beam torsional stability:** a 3D beam on pin/roller supports (`ux, uy, uz` / `uy, uz`) can spin freely about its axis unless at least one support restrains `rx`.
 - **Load positions use `Point(...)` or a point handle**, never bare floats: `start=Point(0), end=Point(5)` on a line, or `start=p1, end=p2` between two structural points (a free load, no line). `at_point(ref, kind)` spells the second explicitly.
-- **Material law stresses are N/mm²**, like those of `concrete()`, `steel()` and `material()` (`bedding()` is still kN/m²): `Lade(tensile_strength=2.028)` writes `P3 2028`, the kN/m² AQUA reads. Give a soil's `cohesion=Q(10, "kPa")`.
+- **Material law stresses are N/mm²**, like those of `concrete()`, `steel()` and `material()` (`bedding()` is the exception: moduli in kN/m³, stress limits in kN/m²): `Lade(tensile_strength=2.028)` writes `P3 2028`, the kN/m² AQUA reads. Give a soil's `cohesion=Q(10, "kPa")`.
 - **Handles replace IDs:** pass `MaterialRef`, `SectionRef`, `PointRef`, `LineRef`, `Area`, `LoadCase`, etc. directly. Use `with model.numbers_from(point=1000, line=1000):` to give subsystems readable ID blocks in multi-file models (see `examples/quad_bridge/` and `examples/integral_bridge/`).
 - **Direct FE elements (`SOFIMSHA`) and `GDIV`:** element handles (`BeamRef`, `QuadRef`, `BrickRef`) store their local number before SOFiMSHA's group offset (`group * divisor`). Where an offset applies (e.g. `brick_load`, `output_beam`), pass the final database element number explicitly.
 
