@@ -5,7 +5,9 @@
 
 Ideas raised and not yet built, with the reasoning that produced them. This is
 a parking place, not a commitment. Delete an entry when it is done or when it
-stops making sense.
+stops making sense. The numbers are kept when an entry goes, because other
+files name them; finished entries with reasoning worth keeping are at the end
+of `docs/devlog.md`.
 
 Ordered by expected value.
 
@@ -151,28 +153,6 @@ Still open: how named references should resolve across module boundaries.
 
 ---
 
-## 3. Use the implicit unit codes we already parse
-
-**Status:** done (November 2026).
-
-`errfile.UNITS` now holds all implicit codes (`1000`–`1300`, CADINP Default
-column of `cdbase.chm`'s "Implicit Units") and `errfile.EXPLICIT_UNITS` holds
-explicit codes below 1000 (`1`–`426`); `errfile.unit_name()` normalises
-leading-zero codes (`"0005"`, `"0117"`) and feeds both `generate.py` docstrings
-and `bearskin.check`. `bearskin.cdb.STORED_UNITS` holds the CDB base units
-for all implicit codes (`1000`–`1300`), kept strictly separate from
-`errfile.UNITS` where the two differ (`1011` m/mm, `1020` m2/cm2, `1081`
-`-/o/oo`, `1090` kN/m2 / N/mm2, `1200` rad/degree, `1029` m2 / cm2).
-
-`bearskin.check.check()` now runs a `"unit"` check on every `Q(value, unit)`
-value: it rejects unknown CADINP unit tokens (case-insensitively, rejecting
-`deg`/`degree` in ASCII decks with a hint to use `rad`, `mrad`, or `gon`) and
-checks dimension compatibility against `.err` implicit/explicit codes while
-allowing documented AQUA bar counts (`[-]`), section property ratios (`[o/o]` /
-`[%]`), and `1029` area-or-area-per-length slots.
-
----
-
 ## 4. Precedence-aware expression bracketing
 
 **Status:** correct but noisy.
@@ -248,51 +228,11 @@ worse than `model.control(...)`.
 Two open questions:
 
 - **Units.** `element_size=0.5` is metres because SOFiSTiK's default unit set
-  says so. Item 3 above would let the table state the unit instead.
+  says so. The unit codes the bindings carry would let the table state the
+  unit instead.
 - **Comments.** The reference deck writes `$ Smoothing of support moments`
   beside each `CTRL`. The table already holds that sentence, so it could emit
   one. It would break the byte-exact test, so it needs its own decision.
-
----
-
-## 7. Openings in a polygonal section
-
-**Status:** done (November 2026), for item 19.
-
-`polygon_section(openings=[...])` takes each hole as the vertices of a
-polygon or as a `Circle`, and writes `POLY O MNO 0` or `CIRC ... MNO 0`.
-The manual (`aqua_1.pdf` 3.39) says a true hole is a polygon or circle of
-material 0, and that the older `POLY I` and the double-pass outline should
-be avoided, so neither is written. `aqua33_bridge.dat`'s cell and three
-ducts agree with the original to the printed digit.
-
-`later_parts=[SectionPart(stage, ...)]` adds the parts of a section that are
-cast later (December 2026, `CS`); see `examples/composite_beam.py`. Left out
-until a model needs it: a part that is removed again (`ATIL`, which the manual
-advises against), stiffness factors by stage (`SV`), and the outline of such a
-section in the viewer.
-
----
-
-## 8. State the unit of every layer-3 dimension
-
-**Status:** done (November 2026).
-
-Layer 3 takes its section dimensions in millimetres and its stations in
-metres, and the docstrings state those units (`RebarLayer`, `Section`, `Bar`,
-`PerimeterBars`, `Model.section`, `Model.reinforcement`). `_quantity()` and
-`_millimetres()` in `model/core.py` pass through any value that renders
-itself (`Q(...)`, `Var`, `Expr`) while adding the default CADINP suffix to
-plain numbers across `RebarLayer`, `Vertex.radius` / `second_radius`,
-`PerimeterBars.cover`, `PolygonSection.max_edge`, and `Model.reinforcement`;
-fields that emit plain numbers (`Section.width`, `flange_width`,
-`flange_height`, `Bar.diameter`, `LineBars.diameter`, `CircleBars.diameter`,
-`PerimeterBars.diameter` / `spacing`) accept `Number` directly. Suffixes on
-`Section` covers and `BEAM LRF` stay intact for the byte-exact test.
-
-Positions remain settled the other way: every coordinate parameter in the
-`.err` files carries unit code `1001` (metres), so nothing in layer 3 adds
-`[m]` to a `Point`.
 
 ---
 
@@ -380,86 +320,6 @@ in group 2 under `GDIV 1000` writing `BRIC 1`: SOFiSTiK reports error 2019,
 and `check()` passes, because `BRIC 1` is declared in SOFiMSHA. Measured, the
 same deck with `BRIC 2001` runs clean. `check()` cannot see the offset either;
 shape 1 would fix both.
-
----
-
-## 12. Ergonomics: what the examples ask of a reader new to SOFiSTiK
-
-**Status:** done (November 2026); 12.14 was closed by items 3 and 8. Found by
-reading every example in October 2026 as an
-engineer who knows FEM and not CADINP. Each sub-item names the examples it was
-seen in, so it can be checked again once it is done. Ordered by value.
-
-### 12.1 -- 12.13 Done
-
-Supports and releases by degree of freedom, sub-records that take their
-parent, one shape for every load method, and gravity stated in every example
-that can state it. See `AGENTS.md`, *Supports, releases and loads, in an
-engineer's words*.
-
-`model.lines(points, closed=False)` writes a chain or a closed loop of
-structural lines, and replaced `_loop` in `quad_tbeam` and `quad_bridge`, the
-modulo comprehension in `punching_check.py`, the four hand-written edges of
-`plate_buckling.py` and the span comprehension of both Wommelsdorff examples.
-`Sketch.loop` stays: it shares a line between two areas that touch, which
-`lines()` does not.
-
-`model.superposition(no, rule="fundamental", base_case=2100,
-cases=[dead, left, right], title="ULS")` names the EN 1990 rule
-(`settings.combination_rule`), writes each case under the action it was
-declared with, and quotes its title. `actions=` stays for the numbered cases
-CSM stores, and may be given beside `cases=`. `TYPE` is written only when
-asked for, because it defaults to the rule; dropping it from every example
-changed no result. `Model.envelope` is gone, so `Superposition.include` is
-the one spelling of `SUPP`.
-
-`model.combination(1001, "fundamental", parts)` names the BEAM kind with the
-words of `rule=` (`settings.design_combination`), so `"(D)"` is not typed
-anywhere. `model.combination("auto", forces=["My", "Vz"])` writes
-`COMB LC AUTO FORC MYVZ` and lets BEAM generate the combinations from the
-action factors; a run of `quad_tbeam` with it designs `1.35G(1)+1.5Q(2)`
-and `G(1)`. The factors of a numbered combination stay at the call site.
-Taking them off the actions needs a leading variable action and psi0, which
-is EN 1990 logic; if a model wants it, it is a helper the script calls
-(`factored(rule, cases)`), not a mode of `combination`.
-
-`face_positions(supports, widths, depth)` is the support-face pattern beside
-`design_positions`, and replaced `_design_positions` in both Wommelsdorff
-examples. It takes the full width of each support. The original
-`B7.9-Wommelsdorff_Rechteck.dat` names `#av` the support width and uses it as
-half of it, so `wommelsdorf_beam.py` stores 0.40 where the original stores
-0.20, and says why. Every design row still agrees. `face=` names `CFAC`,
-`HFAC` and `IFAC` (`settings.support_face`).
-
-`model.section(layout="asymmetric", design_side_bars=True,
-shear_deformation=False)` writes `RTYP 'ASYM:F' AY 0[o/o] AZ 0[o/o]`
-(`settings.reinforcement_layout`). The Wommelsdorff examples had grouped
-`BCYZ '0'` with the shear areas; it is the buckling curve selector, and stays
-in `**extra` with a comment that says so.
-
-`stage.difference_cases` is the list of cases CSM stores what a stage changed
-in, 5000 + n and one per creep step. `check.stage_cases` holds the rule once,
-for the property and for `DERIVES`, and the bridge's `difference_cases`
-helper is gone.
-
-`plate_buckling.py` and `continuous_beam.py` use `model.sofimshc.control`;
-the second keeps its bytes. The plate now asks for `"beams_and_shells"`
-(`MESH 2`), where the original writes `MESH 1`, which the manual calls beams
-only; every buckling factor still agrees. `analysis_group("all")` writes
-`GRP -`. `CTRL OPTI` in `secondary_groups.py` stays an escape, because no
-facade names it, and ASE and MAXIMA still have no facade (item 6).
-
-Both Wommelsdorff examples declare their two groups with `model.group()` and
-pass the handles. Every example's `build()` returns its `Model`, and none
-inserts `src` into `sys.path`, so `pip install -e .` is now required to run
-one. The two packages still put `examples/` on the path, to import
-themselves.
-
-### 12.14 Units
-
-Millimetres for sections and thicknesses, metres for positions, and
-`section.height / 1000` at the call site. Items 3 and 8 cover it; listed here
-so the review is complete.
 
 ---
 
@@ -625,7 +485,7 @@ section drawn so far is symmetric about z, so no run has checked that sign.
 ## 14. What the two solid-element models left open
 
 **Status:** not started. `examples/brick_compression.py` and
-`examples/volume_beam.py` built the first solids; see `AGENTS.md`, "The tenth
+`examples/volume_beam.py` built the first solids; see `docs/devlog.md`, "The tenth
 and eleventh reference models". Five things they found and did not do:
 
 - **The reinforcement BEMESS designs for a solid is never compared.** It is
@@ -646,13 +506,14 @@ and eleventh reference models". Five things they found and did not do:
   it, after the viewer has drawn. Item 13.
 - **`DI3D` angles are written in radians.** BEMESS reads radians, and the
   original writes `0[°]`, which an ASCII deck cannot carry. A non-zero angle
-  therefore prints as `0.5235987755982988`. If SOFiSTiK accepts an ASCII unit
-  for degrees, write that instead; the manual does not name one.
+  therefore prints as `0.5235987755982988`. Decks are UTF-8 since December
+  2026, so `[°]` is worth a try; `bearskin.check` refuses it until a run has shown
+  that BEMESS reads it.
 
 ## 15. What a parametric foundation study still needs
 
 **Status:** not started. A gap list drawn up against a real project's
-foundation decks gave the layer-3 methods in `AGENTS.md`, "The twelfth and
+foundation decks gave the layer-3 methods in `docs/devlog.md`, "The twelfth and
 thirteenth models". Rebuilding that project in Python needs four more things,
 none of them layer 3:
 
@@ -673,7 +534,7 @@ none of them layer 3:
 ## 16. What the cracked girder left open
 
 **Status:** not started. `examples/smeared_girder.py` rebuilt the first
-cracked solid model; see `AGENTS.md`, "The fourteenth model". Three things
+cracked solid model; see `docs/devlog.md`, "The fourteenth model". Three things
 it found and did not do:
 
 - **Other `NMAT` laws.** `Lade` and `Mohr` are dataclasses. `DRUC`, `VMIS`
@@ -686,13 +547,16 @@ it found and did not do:
   bars the comments name (7 bars of 28 mm over 0.112 m2 is 384, not 402
   cm2/m2). A helper that turns bars and a band into cm2/m2 would make the
   table readable, at the price of not matching the original's numbers.
-- **Circular sections (`SCIT`)** are not in layer 3. The original declares
-  three and uses none.
+- **Circular sections (`SCIT`) and rolled profiles (`PROF`)** have no layer-3
+  method. The original declares three circles and uses none. `line(section=)`
+  takes the number of a section written through layer 2, so a steel frame can
+  be built; a method would give the names and the outline in the viewer.
+  Among the decks SOFiSTiK 2027 ships, 98 write `SCIT` and 70 `PROF`.
 
 ## 17. Slices through solids
 
 **Status:** built. `bearskin.slices` cuts the solid elements of a database
-with a plane and draws the stresses or strains on the cut; see `AGENTS.md`, "Slices
+with a plane and draws the stresses or strains on the cut; see `docs/devlog.md`, "Slices
 through solids". `examples/brick_slices.py` uses it. Four things it left
 open:
 
@@ -723,7 +587,7 @@ open:
 
 **Status:** built. `bearskin.stacks` integrates the hexahedra under each
 cell of the plan through the depth into `nxx nyy nxy mxx myy mxy vx vy`;
-see `AGENTS.md`, "Shell forces from stacks of solids".
+see `docs/devlog.md`, "Shell forces from stacks of solids".
 `examples/brick_cantilever.py` checks it against statics, and
 `examples/stack_shell.py` against a shell model of the same slabs, all
 eight forces sign for sign (`stacks.shell_forces`). It began as a project
@@ -747,7 +611,7 @@ the stacks from the geometry instead. Three things it left open:
 **Status:** built (November 2026). `examples/varying_section.py` rebuilds
 `aqua.dat/english/aqua33_bridge.dat`, and `tests/test_varying_section.py`
 compares the 33 interpolated sections and the master section with a run of
-the original, to the last printed digit. See `AGENTS.md`, "The eighteenth
+the original, to the last printed digit. See `docs/devlog.md`, "The eighteenth
 model". The shape that was built:
 
 - `SectionVariable("HEIGHT", Q(4, "m"))` renders as `'=#HEIGHT'`, and
@@ -775,7 +639,7 @@ model". The shape that was built:
 Still open:
 
 1. **Done: curves and elevation.** `straight`, `arc`, `transition` and
-   `elevation`, with placements and `model.coordinates()`; see `AGENTS.md`,
+   `elevation`, with placements and `model.coordinates()`; see `docs/devlog.md`,
    "The nineteenth model". Not written: the tangent-polygon form of `GAXA`
    (`X Y` per point with `R`, `LA`, `LE`), transition curves other than the
    clothoid (`TYPS`), `GAXH` with `T`/`TYPH`, secondary axes (`GAXS`), and
@@ -791,15 +655,17 @@ Still open:
    `CUT`** are layer 3, and `examples/varying_section.py` writes no escape.
    A `Circle` of material, `NEFF TYPE SIG` (stresses) and `LRF` on an arc
    (`R`, `PHI`) are not.
-4. **A section variable as a table of its own.** `AQUA` and `GAXV` both
+4. **A section part that is removed again** (`ATIL`, which the manual advises
+   against) and stiffness factors by stage (`SV`), beside `later_parts=`.
+5. **A section variable as a table of its own.** `AQUA` and `GAXV` both
    accept a variable with a unit factor (`[-]`, `[%]`) for a relative
    distance (`aqua_1.pdf` 3.36.1). Not used yet.
 
 ## 20. What the fibre concrete slab left open
 
 **Status:** the eight features of the FRC slab-on-grade study are built
-(November 2026; `AGENTS.md`, "Fibre concrete, load steps and a slab on
-grade"). Five things were found and not done:
+(November 2026; `docs/devlog.md`, "The sixteenth and
+seventeenth models"). Five things were found and not done:
 
 1. **`LCC ... ULTI YES|OFF`.** Done: `analyse_case(of=..., held=...)`
    writes `ULTI OFF` on the held cases. `ULTI ALL`, which raises prestress
@@ -845,8 +711,8 @@ grade"). Five things were found and not done:
    the EN 1990 pre-combinations, a leading variable action with its
    accompanying ones. `examples/integral_bridge/` uses the plain
    fundamental, characteristic and quasi-permanent envelopes instead. Item
-   12 says where the factor logic belongs if a model needs it: a helper the
-   script calls, not a mode of `superposition`.
+   12, now in `docs/devlog.md`, says where the factor logic belongs if a
+   model needs it: a helper the script calls, not a mode of `superposition`.
 3. **Stresses in a column during the stages.** AQB checks the stresses of
    a beam section for each construction stage (`BEAM`, `COMB`, `STRE`).
    `ConstructionStages.output_beam` already writes `SELE` for one;
@@ -934,7 +800,7 @@ number:
 Settled, and both halves have run. `Model.analysis()` is a context manager
 that opens a second block of one module; `emit.Directive` is a line between
 blocks, and `Model.construction_stages()` writes the `+apply` itself. The
-reasoning is in `AGENTS.md`, under *One module, more than one block, and a
+reasoning is in `docs/devlog.md`, under *One module, more than one block, and a
 directive between two*.
 
 The short of it: a model script must never write block structure, so the

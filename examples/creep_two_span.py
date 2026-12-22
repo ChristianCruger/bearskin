@@ -13,7 +13,7 @@ clean, every record is accepted, and no stage is analysed::
 
     +apply "$(NAME)_csm.dat"
 
-``Model.construction_stages()`` writes it. See ``AGENTS.md``, "One module,
+``Model.construction_stages()`` writes it. See ``docs/devlog.md``, "One module,
 more than one block, and a directive between two".
 
 It is also the first model here given as **elements** rather than as

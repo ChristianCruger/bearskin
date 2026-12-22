@@ -42,7 +42,7 @@ What ``cdbase.chm`` says that shapes the code:
   and :func:`selects` applies it.
 * **The database stores base units** (m, rad, kN): :data:`STORED_UNITS`.
 
-``AGENTS.md``, "Reading the results database", has the rest.
+``docs/devlog.md``, "Reading the results database", has the rest.
 """
 
 from __future__ import annotations
@@ -1142,7 +1142,7 @@ class Database:
 
         There is no ``at=``: an element number in SOFiMSHA is offset by its
         group's base, so no handle written before the run carries the number
-        the database holds (``AGENTS.md``, "The sixth and seventh reference
+        the database holds (``docs/devlog.md``, "The sixth and seventh reference
         models").
         """
         rows = [

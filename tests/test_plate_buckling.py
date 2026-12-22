@@ -26,7 +26,7 @@ nothing else that is computed.
 **It is the test that ``Model.analysis()`` was built for.** The base state is
 computed in one ASE block and buckled in a second. In one block SOFiSTiK
 reports *Primary loadcase 1 group 0 not stored or incompatible*. See
-``AGENTS.md``, "One module, more than one block, and a directive between two".
+``docs/devlog.md``, "One module, more than one block, and a directive between two".
 
 **Two spellings the rebuild had to ask for**, both found by running it:
 
