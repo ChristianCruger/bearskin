@@ -11,7 +11,7 @@ import difflib
 import keyword
 import re
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any, Mapping, Sequence
 
 from .emit import Record
 from .values import Kw, Q, Raw, Str, Var

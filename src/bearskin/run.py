@@ -177,12 +177,24 @@ class Result:
 
             with result.database() as db:
                 forces = db.beam_forces(case=dead)
+
+        Warns with :class:`~bearskin.stamp.StaleResults` when the run failed:
+        SOFiSTiK leaves in the database whatever an earlier run stored.
         """
         from .cdb import CdbError, Database
 
         if self.cdb is None:
             raise CdbError(f"{self.dat.name} wrote no results database")
+        self._warn_if_failed()
         return Database(self.cdb, install=install)
+
+    def _warn_if_failed(self) -> None:
+        if not self.ok and self.cdb is not None:
+            warnings.warn(
+                f"the run of {self.dat.name} failed, so {self.cdb.name} may "
+                f"hold results of an earlier run",
+                stamp.StaleResults, stacklevel=3,
+            )
 
     @property
     def listing(self) -> Path | None:
@@ -222,13 +234,15 @@ class Result:
                 forces = cdb.get_beam_sections()
 
         bearskin knows nothing about the reader, so a private one plugs in
-        without bearskin depending on it.
+        without bearskin depending on it. Warns after a failed run, as
+        :meth:`database` does.
         """
         if self.cdb is None:
             detail = "" if self.ok else f"; the run failed:\n{self.summary()}"
             raise FileNotFoundError(
                 f"{self.dat.name} produced no results database{detail}"
             )
+        self._warn_if_failed()
         return reader(self.cdb)
 
 
@@ -350,8 +364,11 @@ def start(
     # Any run changes the database, so the old stamp is voided first. After a
     # partial run it stays void: the results are of more than one deck.
     database = dat.with_suffix(".cdb")
+    named = [arg[5:] for arg in extra_args if arg.lower().startswith("-cdb:")]
     if cdb is not None:
-        database = dat.parent / Path(cdb).with_suffix(".cdb").name
+        named.insert(0, Path(cdb).name)
+    if named:
+        database = (dat.parent / named[-1]).with_suffix(".cdb")
     script = script or stamp.running_script()
     before = stamp.identity(database)
     try:
@@ -362,7 +379,7 @@ def start(
         arg.lower().startswith(("-urs", "-cdb")) for arg in extra_args
     )
     # Read before the run, in case the file is written again during it.
-    deck = None if partial else stamp.digest(dat.read_text(encoding="latin-1"))
+    deck = None if partial else stamp.digest(_read_deck(dat))
 
     process = subprocess.Popen(
         argv,
@@ -440,16 +457,15 @@ class Running:
             messages.extend(_licence_problem(stdout or _read_protocol(dat), dat))
         _attach_sources(messages, dat, sources=self._sources)
 
+        artifacts = {name: dat.with_suffix(suffix) for name, suffix in ARTIFACTS.items()}
+        if self._database is not None:  # cdb= may have named another
+            artifacts["cdb"] = self._database
         result = Result(
             dat=dat,
             returncode=self.process.returncode,
             stdout=stdout,
             messages=messages,
-            artifacts={
-                name: dat.with_suffix(suffix)
-                for name, suffix in ARTIFACTS.items()
-                if dat.with_suffix(suffix).is_file()
-            },
+            artifacts={name: path for name, path in artifacts.items() if path.is_file()},
         )
         database = self._database
         # A run that left the database alone, by an sps option, made none of it.
@@ -612,9 +628,18 @@ def _attach_sources(
             message.context = _line_context(lines, message.line, context_lines)
 
 
+def _read_deck(dat: Path) -> str:
+    """The text of a deck, which bearskin writes in UTF-8 and Teddy may not."""
+    raw = dat.read_bytes()
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return raw.decode("cp1252", errors="replace")
+
+
 def _dat_lines(dat: Path) -> list[str]:
     try:
-        return dat.read_text(encoding="ascii", errors="replace").splitlines()
+        return _read_deck(dat).splitlines()
     except OSError:
         return []
 

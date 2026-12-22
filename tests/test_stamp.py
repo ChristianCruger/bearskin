@@ -5,13 +5,21 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import warnings
 from pathlib import Path
 
 import pytest
 
 from bearskin import stamp
 from bearskin.emit import Deck, Record
-from bearskin.run import Result, Running, SofistikNotFound, find_sofistik, run
+from bearskin.run import (
+    Result,
+    Running,
+    SofistikNotFound,
+    _read_deck,
+    find_sofistik,
+    run,
+)
 
 try:
     find_sofistik()
@@ -214,8 +222,6 @@ def test_a_model_opens_its_own_results_and_warns_about_old_ones(tmp_path, recwar
     with pytest.warns(stamp.StaleResults, match="has changed since the run"):
         build(20.0).database(dat).close()
 
-    import warnings
-
     with warnings.catch_warnings():
         warnings.simplefilter("error", stamp.StaleResults)
         with pytest.raises(stamp.StaleResults):
@@ -225,3 +231,43 @@ def test_a_model_opens_its_own_results_and_warns_about_old_ones(tmp_path, recwar
     assert run(dat, echo=False, urs=2).returncode == 0
     with pytest.warns(stamp.StaleResults, match="on record"):
         build(10.0).database(dat).close()
+
+
+# -- the database of a Result ----------------------------------------------
+
+
+def test_the_result_names_the_database_the_run_wrote(tmp_path, sps):
+    """Not the one named after the deck, which holds another run."""
+    assert sps().cdb == tmp_path / "out.cdb"
+    assert sps(cdb="other.cdb").cdb == tmp_path / "other.cdb"
+    assert sps(cdb="case_1.5").cdb == tmp_path / "case_1.cdb"
+    assert sps(extra_args=["-cdb:third.cdb"]).cdb == tmp_path / "third.cdb"
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_results_after_a_failed_run_come_with_a_warning(tmp_path, code):
+    dat = tmp_path / "out.dat"
+    dat.write_text("")
+    dat.with_suffix(".cdb").write_bytes(b"an earlier run")
+    result = _finished(code, dat, "digest").wait()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        assert result.open(lambda path: path) == tmp_path / "out.cdb"
+    assert [w.category for w in caught] == [stamp.StaleResults] * code
+    assert all(w.filename == __file__ for w in caught)
+
+
+def test_a_deck_with_letters_outside_ascii_is_current(tmp_path, sps):
+    deck = Deck(trace=False)
+    deck.block("SOFILOAD", "Br\u00fccke").add(Record("LC", ((None, 1), ("TITL", "\u03b3 \u0141"))))
+    deck.write(tmp_path / "out.dat")
+    sps()
+    digest = stamp.digest(deck.render())
+    assert stamp.compare(digest, tmp_path / "out.cdb").state == "current"
+
+
+def test_a_deck_from_teddy_is_read_in_its_own_encoding(tmp_path):
+    dat = tmp_path / "out.dat"
+    for encoding in ("utf-8", "utf-8-sig", "cp1252"):
+        dat.write_text("HEAD Br\u00fccke", encoding=encoding)
+        assert _read_deck(dat) == "HEAD Br\u00fccke"

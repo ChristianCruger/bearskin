@@ -329,6 +329,18 @@ def at_point(ref: "PointRef | NodeRef | int", kind: str = "GPT") -> AtPoint:
     return AtPoint(ref, kind)
 
 
+def _section(value: Any) -> Any:
+    """What a parameter that takes a section writes: a ref, or a number.
+
+    A handle of another kind raises: ``section=concrete`` would otherwise
+    write the material's number, which is some section's number too.
+    """
+    ref = getattr(value, "ref", value)
+    if isinstance(ref, Ref) and ref.kind != "section":
+        raise TypeError(f"section takes a section, not {value!r}")
+    return ref
+
+
 def _position(value: Any, name: str) -> "Point":
     """Read one position argument, or say what it should have been."""
     if isinstance(value, Point):

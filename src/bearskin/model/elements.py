@@ -38,6 +38,7 @@ from .handles import (
     Point,
     QuadRef,
     SpringRef,
+    _section,
 )
 
 if TYPE_CHECKING:
@@ -960,7 +961,7 @@ class Elements(ModelCore):
                 ref,
                 na=start,
                 ne=end,
-                ncs=getattr(section, "ref", section),
+                ncs=_section(section),
                 div=divisions,
                 ahin=release(hinge_start),
                 ehin=release(hinge_end),

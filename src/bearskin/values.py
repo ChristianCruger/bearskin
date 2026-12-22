@@ -19,6 +19,7 @@ not what CADINP needs.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from numbers import Integral, Real
 from typing import Any, TypeAlias
 
 
@@ -218,11 +219,11 @@ def _leaves(value: object) -> "tuple[Any, ...]":
     return tuple(getattr(value, "leaves", ())) if _delayed(value) else ()
 
 
-def _number(value: float | int) -> str:
+def _number(value: Any) -> str:
     if isinstance(value, bool):
         raise TypeError("bool is not a CADINP value; use Kw('YES') or Kw('NO')")
-    if isinstance(value, int):
-        return str(value)
+    if isinstance(value, Integral):
+        return str(int(value))
     if value != value or value in (float("inf"), float("-inf")):
         raise ValueError(f"cannot emit non-finite number {value!r}")
     text = repr(float(value))
@@ -238,7 +239,7 @@ def render_value(value: object) -> str:
         # Covers the wrappers above and any layer-3 object that names itself,
         # so a model object can be passed straight into a binding call.
         return render()
-    if isinstance(value, (int, float)):
+    if isinstance(value, Real):  # a NumPy scalar is one too
         return _number(value)
     if isinstance(value, str):
         return Str(value).render()

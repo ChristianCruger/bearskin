@@ -17,6 +17,26 @@ version may change the layer-3 API.
   `--results out.dat` names them anywhere else.
 - `model.database("out.dat")` opens the results of an earlier run, and warns
   with `StaleResults` when the model has changed since.
+- `model.line(section=...)` and `lines()` take the handle or number of a
+  section written through layer 2, such as a rolled profile (`PROF`).
+- `advisories()` reports the load cases no analysis computes, and an analysed
+  model with no support.
+- A NumPy scalar is accepted wherever a number is.
+
+### Changed
+
+- The `.dat` is written in UTF-8, so a title may hold any letter.
+- `result.database()` and `result.open()` warn with `StaleResults` after a
+  failed run, whose database may hold the results of an earlier one.
+
+### Fixed
+
+- `result.cdb` and `result.database()` follow `cdb=`. They named the database
+  called after the deck, and so could read the results of another run.
+- A deck that cannot be written no longer empties the file it replaces.
+- `check()` knows the sections `PROF`, `SCIT`, `SVAL`, `EDGB` and `CABL` and
+  the materials `TIMB` and `MASO`. It called them undeclared and blocked the
+  run.
 
 ## [0.2.0]
 

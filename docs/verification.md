@@ -20,6 +20,10 @@ SOFiSTiK, so a green CI run alone does not establish numerical agreement.
 | [Modular bridge](../tests/test_quad_bridge.py) | The six-module project produces the same deck as the single-file T-beam model. |
 | [Integral bridge](../tests/test_integral_bridge.py) | Independent hand calculations check the printed load sums for the staged model. |
 
+The tests also run one model, a steel cantilever on a rolled profile, in every
+SOFiSTiK release that is installed. It has run in 2026 and 2027. The
+comparisons above run only in the newest.
+
 ## Reproduce a comparison
 
 After [development setup](../README.md#development-setup), run a single test

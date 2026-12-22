@@ -48,6 +48,7 @@ from __future__ import annotations
 
 import importlib
 from dataclasses import dataclass
+from numbers import Real
 from typing import Any, Iterator
 
 from .cadinp import CommandSpec, ParamSpec, is_reserved
@@ -69,8 +70,14 @@ DECLARES: dict[tuple[str, str], tuple[str, str]] = {
     ("AQUA", "MATE"): ("material", "NO"),
     ("AQUA", "CONC"): ("material", "NO"),
     ("AQUA", "STEE"): ("material", "NO"),
+    ("AQUA", "TIMB"): ("material", "NO"),
+    ("AQUA", "MASO"): ("material", "NO"),
     ("AQUA", "SREC"): ("section", "NO"),
     ("AQUA", "SECT"): ("section", "NO"),
+    ("AQUA", "SVAL"): ("section", "NO"),
+    ("AQUA", "EDGB"): ("section", "NO"),
+    ("AQUA", "SCIT"): ("section", "NO"),
+    ("AQUA", "CABL"): ("section", "NO"),
     ("SOFIMSHC", "SPT"): ("point", "NO"),
     ("SOFIMSHC", "SLN"): ("line", "NO"),
     ("SOFIMSHC", "SAR"): ("area", "NO"),
@@ -90,6 +97,13 @@ DECLARES: dict[tuple[str, str], tuple[str, str]] = {
 #: being on the side. An element group has no record of its own in the decks
 #: written so far: it exists because a structural line names it.
 ALSO_DECLARES: dict[tuple[str, str], dict[str, str]] = {
+    # PROF is a section of its own, or one shape of the SECT above it, and
+    # then NO numbers the shape. So it declares, and is never a duplicate.
+    # Manual: aqua_1.pdf 3.46.
+    ("AQUA", "PROF"): {"NO": "section"},
+    # In the .err file and not in the manual, so nothing more is claimed.
+    ("AQUA", "TUBE"): {"NO": "section"},
+    ("AQUA", "SCIR"): {"NO": "section"},
     ("SOFIMSHC", "SLN"): {"GRP": "group"},
     ("SOFIMSHC", "SAR"): {"GRP": "group"},
     # ASE LC is both. ``LC 11`` computes the case SOFILOAD declared, and
@@ -156,6 +170,8 @@ DERIVES: dict[tuple[str, str], Any] = {
 REFERENCES: dict[tuple[str, str], dict[str, str]] = {
     ("AQUA", "SREC"): {"MNO": "material", "MRF": "material"},
     ("AQUA", "SV"): {"MNO": "material"},
+    ("AQUA", "PROF"): {"MNO": "material"},
+    ("AQUA", "SCIT"): {"MNO": "material", "MRF": "material"},
     ("SOFIMSHC", "SLN"): {"NPA": "point", "NPE": "point", "SNO": "section"},
     ("SOFIMSHC", "SAR"): {"MNO": "material", "MRF": "material"},
     # SARB names the edges of the area above it, and the two spellings land in
@@ -355,7 +371,9 @@ def advisories(deck: Deck) -> list[Problem]:
       millimetres.
     - **Unanalysed loads** (``kind="workflow"``): a deck that declares load
       cases in ``SOFILOAD`` but contains no analysis block (``ASE`` / ``CSM``
-      / ``STAR2`` / ``DYNA``).
+      / ``STAR2`` / ``DYNA``), or whose analyses leave some of them out.
+    - **No support** (``kind="support"``): a deck that defines and analyses a
+      system with nothing to hold it: no ``FIX``, spring or bedding.
     """
     out: list[Problem] = []
     modules = {block.module.upper() for block in deck.programs}
@@ -414,7 +432,92 @@ def advisories(deck: Deck) -> list[Problem]:
             )
         )
 
-    return out
+    return out + _unanalysed_cases(deck) + _unsupported(deck)
+
+
+#: Where an analysis takes up a load case, as (module, record) -> parameter.
+#: A case that is copied into another one is not left out either.
+_TAKES_CASE = {
+    ("ASE", "LC"): "NO",
+    ("ASE", "LCC"): "NO",
+    ("ASE", "SYST"): "PLC",
+    ("CSM", "LC"): "NO",
+    ("SOFILOAD", "COPY"): "NO",
+}
+
+
+def _unanalysed_cases(deck: Deck) -> list[Problem]:
+    """The load cases that no analysis names, when each analysis names its own.
+
+    An analysis whose cases Python cannot read -- ``LC ALL``, a variable, raw
+    text, another module -- may take any of them, so nothing is reported.
+    """
+    if not any(module == "ASE" and record.name == "LC"
+               for module, record, _, _ in _records(deck)):
+        return []
+    cases: dict[int, str | None] = {}
+    taken: set[int] = set()
+    for module, record, spec, source in _records(deck):
+        if module in _ANALYSIS_MODULES and (
+            module not in ("ASE", "CSM") or _is_raw(record)
+        ):
+            return []
+        params = dict(_params(record, spec))
+        if module == "SOFILOAD" and record.name == "LC":
+            cases.update(dict.fromkeys(_numbers(params.get("NO")), source))
+        name = _TAKES_CASE.get((module, record.name))
+        if name is None or name not in params:
+            continue
+        numbers = _numbers(params[name])
+        if not numbers and record.name == "LC":
+            return []
+        taken.update(numbers)
+    left = sorted(case for case in cases if case > 0 and case not in taken)
+    if not left:
+        return []
+    return [
+        Problem(
+            "workflow", "SOFILOAD", "LC",
+            f"no analysis computes load case {', '.join(map(str, left))}",
+            cases[left[0]],
+        )
+    ]
+
+
+#: Records that hold a structure by themselves; the rest do it with ``FIX``.
+_SUPPORTS = frozenset({"SPTS", "SLNS", "SARS", "SPRI", "BOUN", "FLEX", "BMAT"})
+
+
+def _unsupported(deck: Deck) -> list[Problem]:
+    """A system that is defined and analysed here, with nothing to hold it."""
+    if not _ANALYSIS_MODULES & {block.module.upper() for block in deck.programs}:
+        return []
+    system: tuple[str, str | None] | None = None
+    for module, record, spec, source in _records(deck):
+        if module not in ("AQUA", *_SYSTEMS):
+            continue
+        params = dict(_params(record, spec))
+        if record.name in _SUPPORTS or "FIX" in params or _is_raw(record):
+            return []
+        if record.name == "SYST" and system is None:
+            kind = next((v for _, v in record.args), None)
+            if isinstance(kind, Kw) and kind.text.upper() == "REST":
+                return []  # the supports may be in the system it extends
+            system = (module, source)
+    if system is None:
+        return []
+    return [
+        Problem(
+            "support", system[0], "SYST",
+            "the model has no support, spring or bedding to hold it",
+            system[1],
+        )
+    ]
+
+
+def _is_raw(record: Record) -> bool:
+    """Whether a record is verbatim text, which nothing here reads."""
+    return not record.args and len(record.name.split()) > 1
 
 
 def report(problems: list[Problem]) -> str:
@@ -494,10 +597,9 @@ def _numbers(value: Any) -> list[int]:
         return out
     if isinstance(value, bool):
         return []
-    if isinstance(value, int):
-        return [value]
-    if isinstance(value, float):
-        return [int(value)] if value.is_integer() else []
+    if isinstance(value, Real):  # a NumPy scalar is one too
+        plain = float(value)
+        return [int(plain)] if plain.is_integer() else []
     number = getattr(value, "no", None)
     return [number] if isinstance(number, int) else []
 

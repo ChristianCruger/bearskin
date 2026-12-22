@@ -15,7 +15,7 @@ import continuous_beam  # noqa: E402
 import wommelsdorf_beam  # noqa: E402
 import wommelsdorf_tbeam  # noqa: E402
 from bearskin.check import check, report  # noqa: E402
-from bearskin.model import Model, Point, RebarLayer, Ref  # noqa: E402
+from bearskin.model import Model, Point, RebarLayer, Ref, SectionRef  # noqa: E402
 from bearskin.modules import aqua, ase, beam, decreator, sofiload, sofimshc  # noqa: E402
 from bearskin.values import Kw, Raw, Var  # noqa: E402
 
@@ -605,3 +605,35 @@ def test_typo_hints_in_layer_2_and_settings():
     model = Model(trace=False)
     with pytest.raises(ValueError, match="did you mean 'uniaxial'"):
         model.beam.control(forces="uniaxal")  # type: ignore[arg-type]
+
+
+# -- sections layer 3 does not write --------------------------------------
+
+
+@pytest.mark.parametrize("record", [
+    aqua.prof(9, Kw("HEA"), 200), aqua.scit(9, d=600), aqua.sval(9, a=0.1),
+    aqua.edgb(9, h=800, b=400), aqua.cabl(9, d=50),
+])
+def test_every_kind_of_section_can_be_given_to_a_line(record):
+    model = base_model()
+    model.add("AQUA", record)
+    start, end = model.point(20.0), model.point(30.0)
+    model.line(start, end, section=SectionRef(9))
+    model.lines([start, end], section=9)
+    assert model.check() == []
+
+
+def test_a_profile_inside_a_section_is_not_that_section_again():
+    model = base_model()
+    model.add("AQUA", aqua.sect(9), aqua.prof(9, Kw("HEA"), 200), aqua.prof(9, Kw("HEA"), 100))
+    assert model.check() == []
+
+
+def test_a_handle_of_another_kind_is_no_section():
+    model = base_model()
+    steel = model.steel(grade="S355")
+    with pytest.raises(TypeError, match="takes a section"):
+        model.line(model.point(20.0), model.point(30.0), section=steel)  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="takes a section"):
+        model.beam_element(  # type: ignore[arg-type]
+            model.node(Point(0)), model.node(Point(1)), section=steel)

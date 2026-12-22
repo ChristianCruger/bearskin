@@ -155,7 +155,18 @@ nothing fails, but most of the suite does not run. Expect this:
 `mypy` runs clean without layer 2, but checks less: every call into a
 layer-2 module is then `Any`. Importing a layer-2 module without bindings
 raises `BindingsNotGenerated`, which gives the command that generates them.
-CI runs exactly this: `pytest` and `mypy`, on Windows, with no SOFiSTiK.
+CI runs exactly this on Windows, and then `pytest` once more against stub
+bindings, which reach most of layer 3:
+
+```
+python tools/stub_bindings.py install
+pytest
+python tools/stub_bindings.py remove
+```
+
+The stubs know the names of the commands and none of their parameters.
+`tests/real_bindings.txt` lists the tests that need more, and they are
+expected to fail.
 
 ### Why the second step
 
@@ -406,8 +417,8 @@ Six checks:
 
 `bearskin.check.advisories(deck)` (or `model.check(include_advisories=True)`)
 adds soft guardrails for suspiciously small `< 5 mm` section/area dimensions
-(metres passed where millimetres were expected) and load cases declared with
-no analysis block. `model.summary()` (and `python -m bearskin.view <script> --summary`)
+(metres passed where millimetres were expected), load cases that no analysis
+computes, and an analysed model with no support. `model.summary()` (and `python -m bearskin.view <script> --summary`)
 prints a headless digest of blocks, geometry bounds, supports, loads, checks,
 and advisories.
 
@@ -440,6 +451,9 @@ result.cdb                     # the .cdb results database, for the CDB reader
 result.listing                 # the .lst printed report
 result.raise_for_status()      # or pass check=True to run()
 ```
+
+A failed run leaves in the database what an earlier run stored, so
+`result.database()` then warns with `StaleResults`.
 
 `run()` executes in the `.dat` file's directory, because that is where SOFiSTiK
 writes its output: `.cdb`, `.lst` (report), `.prt` (protocol), `.plb` (plots)

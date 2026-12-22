@@ -130,7 +130,7 @@ def execute(
         return 1
 
     print(result.summary())
-    if result.cdb:
+    if result.cdb and result.ok:
         print(f"results: {result.cdb}")
     if result.ok and after is not None:
         after(result)
