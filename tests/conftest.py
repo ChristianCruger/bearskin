@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import ast
 import functools
-import re
 import sys
 from pathlib import Path
 from typing import NoReturn
@@ -293,6 +292,29 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
             item.add_marker(pytest.mark.slow)
 
 
+#: Written by tools/stub_bindings.py beside the stubs it installs.
+STUBS = (Path(bearskin_modules.__file__).parent / "_stub_bindings").is_file()
+
+
+@pytest.hookimpl
+def pytest_itemcollected(item: pytest.Item) -> None:
+    """Expect the tests of real_bindings.txt to fail against the stubs.
+
+    Strictly, so the list stays true: a test that passes against the stubs
+    after all fails the run until its line is deleted.
+    """
+    if STUBS and item.nodeid in _needs_real_bindings():
+        item.add_marker(pytest.mark.xfail(strict=True, reason="needs real bindings"))
+
+
+@functools.cache
+def _needs_real_bindings() -> frozenset[str]:
+    text = (ROOT / "tests" / "real_bindings.txt").read_text(encoding="utf-8")
+    return frozenset(
+        line for line in text.splitlines() if line and not line.startswith("#")
+    )
+
+
 def pytest_report_header(config: pytest.Config) -> str:
     if collect_ignore:
         return (
@@ -300,4 +322,6 @@ def pytest_report_header(config: pytest.Config) -> str:
             f"skipping {len(collect_ignore)} test modules "
             "(run python -m bearskin.generate)"
         )
+    if STUBS:
+        return "bearskin: STUB layer-2 bindings, see tools/stub_bindings.py"
     return f"bearskin: layer 2 generated from {INSTALL}"

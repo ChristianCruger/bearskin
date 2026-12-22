@@ -18,9 +18,9 @@ imports fine there, but every record it builds raises.
     pytest tests/test_csm.py -q          # or render a deck by hand
     python tools/stub_bindings.py remove
 
-Run the tests you are writing, not the whole suite. Three things fail against
-these stubs and are not bugs, all of them because an undeclared command has no
-parameter types to work from:
+CI runs the suite against these stubs. Three things fail there and are not
+bugs, all of them because an undeclared command has no parameter types to work
+from:
 
 * **A plain `str` comes out quoted.** Where a real .err declares a parameter
   `kw`, `var` or `ref`, layer 2 emits it bare. `model.control("BEAM", "SMOO",
@@ -33,8 +33,9 @@ parameter types to work from:
 * **The reference decks do not match.** Byte-exactness is a statement about
   real bindings.
 
-As of this writing that is 32 failures in `test_check`, `test_emit`,
-`test_model` and `test_wommelsdorf`, and everything else passes.
+`tests/real_bindings.txt` lists the tests this makes fail, and
+`tests/conftest.py` expects exactly those to fail while the stubs are in
+place. Everything else passes.
 
 `install` refuses to overwrite real bindings, because they take a licensed
 installation to rebuild and these are worthless by comparison. `remove` only
@@ -62,7 +63,7 @@ from bearskin.generate import OUT_DIR, main as generate  # noqa: E402
 MARKER = OUT_DIR / "_stub_bindings"
 
 COMMANDS = {
-    "aqua": "HEAD END NORM CONC STEE BMAT MAT MATE NMAT SREC SECT POLY VERT CTRL ECHO SSLA CURF CUT RF TVAR SPT CS INTE LAY CIRC NEFF LRF CRF",
+    "aqua": "HEAD END NORM CONC STEE BMAT MAT MATE NMAT SREC SECT POLY VERT CTRL ECHO SSLA CURF CUT RF TVAR SPT CS INTE LAY CIRC NEFF LRF CRF PROF SCIT SCIR SVAL EDGB CABL",
     "sofimshc": "HEAD END SYST CTRL ECHO GRP SPT SPTP SLN SLNS SAR SARB SARN SARS SVO SVOB STOR GAX GAXA GAXV GAXH GAXP COOR SPTS",
     "sofimsha": "HEAD END SYST CTRL ECHO GRP NODE QUAD BEAM SPRI BRIC RSET SBOX",
     "sofiload": "HEAD END LC ACT LINE POIN NODE QUAD BRIC AREA LANE TRAI TRPL COPY CTRL ECHO",
