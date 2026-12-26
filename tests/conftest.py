@@ -25,6 +25,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "examples"))
 
 from bearskin import modules as bearskin_modules  # noqa: E402
+from bearskin.generate import STUB_MARKER  # noqa: E402
 from bearskin.modules import BindingsNotGenerated  # noqa: E402
 from bearskin.run import SofistikNotFound, find_sofistik  # noqa: E402
 
@@ -293,7 +294,7 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 
 
 #: Written by tools/stub_bindings.py beside the stubs it installs.
-STUBS = (Path(bearskin_modules.__file__).parent / "_stub_bindings").is_file()
+STUBS = (Path(bearskin_modules.__file__).parent / STUB_MARKER).is_file()
 
 
 @pytest.hookimpl

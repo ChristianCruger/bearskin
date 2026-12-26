@@ -27,9 +27,9 @@ from:
   ...)` gives `CTRL "SMOO" YES` here and `CTRL SMOO YES` for real. Writing
   `Kw(...)` where a value is a keyword makes a test true under both, which is
   a good habit anyway.
-* **`bearskin.check` finds nothing.** It reports enum values the .err file
-  does not list, and these files list none, so `tests/test_check.py` is
-  meaningless against them.
+* **`bearskin.check` finds less.** It reports enum values the .err file does
+  not list, and these files list none. A number given without its parameter
+  name is known only where it comes first in a record that declares it.
 * **The reference decks do not match.** Byte-exactness is a statement about
   real bindings.
 
@@ -57,13 +57,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from bearskin.generate import OUT_DIR, main as generate  # noqa: E402
+from bearskin.generate import OUT_DIR, STUB_MARKER, main as generate  # noqa: E402
 
 #: Written beside the stubs so `remove` can tell them from the real thing.
-MARKER = OUT_DIR / "_stub_bindings"
+MARKER = OUT_DIR / STUB_MARKER
 
 COMMANDS = {
-    "aqua": "HEAD END NORM CONC STEE BMAT MAT MATE NMAT SREC SECT POLY VERT CTRL ECHO SSLA CURF CUT RF TVAR SPT CS INTE LAY CIRC NEFF LRF CRF PROF SCIT SCIR SVAL EDGB CABL",
+    "aqua": "HEAD END NORM CONC STEE BMAT MAT MATE NMAT SREC SECT POLY VERT CTRL ECHO SSLA CURF CUT RF TVAR SPT CS INTE LAY CIRC NEFF LRF CRF PROF SCIT SCIR SVAL EDGB CABL TIMB MASO",
     "sofimshc": "HEAD END SYST CTRL ECHO GRP SPT SPTP SLN SLNS SAR SARB SARN SARS SVO SVOB STOR GAX GAXA GAXV GAXH GAXP COOR SPTS",
     "sofimsha": "HEAD END SYST CTRL ECHO GRP NODE QUAD BEAM SPRI BRIC RSET SBOX",
     "sofiload": "HEAD END LC ACT LINE POIN NODE QUAD BRIC AREA LANE TRAI TRPL COPY CTRL ECHO",

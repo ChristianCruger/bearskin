@@ -67,6 +67,19 @@ def test_stub_carries_literals_units_and_parameter_docstring(install, out_dir):
     assert "val" in stub and "[m]" in stub
 
 
+def test_real_bindings_are_no_longer_marked_as_stubs(install, out_dir):
+    """The marker makes the test suite expect failures."""
+    out_dir.mkdir()
+    marker = out_dir / generator.STUB_MARKER
+    marker.write_text("")
+    (out_dir / "ase.py").write_text("")  # a stub that is not replaced yet
+    assert run("--install", str(install("mymod")), "mymod") == 0
+    assert marker.is_file()
+    (out_dir / "ase.py").unlink()
+    assert run("--install", str(install("mymod")), "mymod") == 0
+    assert not marker.exists()
+
+
 def test_a_named_module_that_is_absent_is_an_error(install, out_dir):
     """Asked for by name, so not finding it is the user's mistake."""
     with pytest.raises(SystemExit):
@@ -154,3 +167,19 @@ def test_the_stub_covers_every_command_layer_3_emits():
         if command.upper() not in tool.COMMANDS[module].split()
     }
     assert not missing, f"add to tools/stub_bindings.py COMMANDS: {sorted(missing)}"
+
+
+def test_every_test_that_needs_real_bindings_exists():
+    """A renamed test would leave its line behind, and fail in CI alone."""
+    import re
+
+    listed = (ROOT / "tests" / "real_bindings.txt").read_text(encoding="utf-8")
+    gone = []
+    for line in listed.splitlines():
+        if not line or line.startswith("#"):
+            continue
+        path, name = line.split("::")
+        source = (ROOT / path).read_text(encoding="utf-8")
+        if not re.search(rf"^def {name.split('[')[0]}\(", source, re.MULTILINE):
+            gone.append(line)
+    assert not gone
