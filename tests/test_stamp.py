@@ -5,13 +5,21 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import warnings
 from pathlib import Path
 
 import pytest
 
 from bearskin import stamp
 from bearskin.emit import Deck, Record
-from bearskin.run import Result, Running, SofistikNotFound, find_sofistik, run
+from bearskin.run import (
+    Result,
+    Running,
+    SofistikNotFound,
+    _read_deck,
+    find_sofistik,
+    run,
+)
 
 try:
     find_sofistik()
@@ -115,7 +123,9 @@ SPS = """
 import pathlib, sys
 args = sys.argv[1:]
 if "-Q" not in args:
+    # SOFiSTiK 2026 and 2027: the first of several, without its folder.
     name = next((a[5:] for a in args if a.startswith("-cdb:")), args[-1])
+    name = pathlib.Path(name.strip('"')).name
     path = pathlib.Path(name).with_suffix(".cdb")
     path.write_bytes((path.read_bytes() if path.is_file() else b"") + b"results")
 """
@@ -214,8 +224,6 @@ def test_a_model_opens_its_own_results_and_warns_about_old_ones(tmp_path, recwar
     with pytest.warns(stamp.StaleResults, match="has changed since the run"):
         build(20.0).database(dat).close()
 
-    import warnings
-
     with warnings.catch_warnings():
         warnings.simplefilter("error", stamp.StaleResults)
         with pytest.raises(stamp.StaleResults):
@@ -225,3 +233,106 @@ def test_a_model_opens_its_own_results_and_warns_about_old_ones(tmp_path, recwar
     assert run(dat, echo=False, urs=2).returncode == 0
     with pytest.warns(stamp.StaleResults, match="on record"):
         build(10.0).database(dat).close()
+
+
+# -- the database of a Result ----------------------------------------------
+
+
+def test_the_result_names_the_database_the_run_wrote(tmp_path, sps):
+    """Not the one named after the deck, which holds another run."""
+    assert sps().cdb == tmp_path / "out.cdb"
+    assert sps(cdb="other.cdb").cdb == tmp_path / "other.cdb"
+    assert sps(cdb="case_1.5").cdb == tmp_path / "case_1.cdb"
+
+
+@pytest.mark.parametrize(("argument", "name"), [
+    ("-cdb:third.cdb", "third"), ("-CDB:third", "third"), ("/cdb:third", "third"),
+    ("-cdb=third", "third"), ("-cdb:sub/third", "third"), (r"-cdb:sub\third", "third"),
+    ('-cdb:"the third.cdb"', "the third"), ("-cdb:", "out"),
+])
+def test_a_database_named_by_an_sps_argument_is_the_one_read(tmp_path, sps, argument, name):
+    """The database of the same name in the folder is not the one it writes."""
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "third.cdb").write_bytes(b"another run")
+    assert sps(extra_args=[argument]).cdb == tmp_path / f"{name}.cdb"
+    assert _state(tmp_path, name) == "current"
+
+
+def test_a_database_named_twice_is_refused(tmp_path, sps):
+    for arguments in ({"extra_args": ["-cdb:a", "-cdb:b"]},
+                      {"cdb": "a", "extra_args": ["-cdb:b"]}):
+        with pytest.raises(ValueError, match="more than once: a, b"):
+            sps(**arguments)
+    assert not list(tmp_path.glob("*.cdb"))
+
+
+def test_results_a_run_did_not_touch_come_with_a_warning(tmp_path, sps):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        sps().open(str)
+    with pytest.warns(stamp.StaleResults, match="did not change out.cdb"):
+        assert sps(extra_args=["-Q"]).open(str)
+
+
+def test_a_result_warns_when_a_later_run_has_replaced_it(tmp_path, sps):
+    first = sps()
+    second = sps()
+    with pytest.warns(stamp.StaleResults, match="has changed since the run"):
+        first.open(str)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        second.open(str)
+        second.open(str)
+
+
+def test_waiting_again_does_not_stamp_the_results_of_a_later_run(tmp_path):
+    dat = tmp_path / "out.dat"
+    dat.write_text("")
+    cdb = dat.with_suffix(".cdb")
+    cdb.write_bytes(b"results")
+    running = _finished(0, dat, "digest")
+    result = running.wait()
+    cdb.write_bytes(b"another run")
+    assert running.wait() is result
+    assert stamp.compare("digest", cdb).state == "unknown"
+
+
+@needs_sofistik
+def test_sofistik_writes_the_database_the_result_names(tmp_path):
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "other.cdb").write_bytes(b"another run")
+    dat = tmp_path / "out.dat"
+    dat.write_text("+PROG AQUA urs:1\nHEAD\nNORM EN 199X-200X\nCONC 1 C 30\nEND\n")
+    result = run(dat, extra_args=["-cdb:sub/other"])
+    assert result.ok, result.summary()
+    assert result.cdb == tmp_path / "other.cdb"
+    assert [path.name for path in tmp_path.glob("*.cdb")] == ["other.cdb"]
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_results_after_a_failed_run_come_with_a_warning(tmp_path, code):
+    dat = tmp_path / "out.dat"
+    dat.write_text("")
+    dat.with_suffix(".cdb").write_bytes(b"an earlier run")
+    result = _finished(code, dat, "digest").wait()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        assert result.open(lambda path: path) == tmp_path / "out.cdb"
+    assert [w.category for w in caught] == [stamp.StaleResults] * code
+    assert all(w.filename == __file__ for w in caught)
+
+
+def test_a_deck_with_letters_outside_ascii_is_current(tmp_path, sps):
+    deck = Deck(trace=False)
+    deck.block("SOFILOAD", "Br\u00fccke").add(Record("LC", ((None, 1), ("TITL", "\u03b3 \u0141"))))
+    deck.write(tmp_path / "out.dat")
+    sps()
+    digest = stamp.digest(deck.render())
+    assert stamp.compare(digest, tmp_path / "out.cdb").state == "current"
+
+
+def test_a_deck_from_teddy_is_read_in_its_own_encoding(tmp_path):
+    dat = tmp_path / "out.dat"
+    for encoding in ("utf-8", "utf-8-sig", "cp1252"):
+        dat.write_text("HEAD Br\u00fccke", encoding=encoding)
+        assert _read_deck(dat) == "HEAD Br\u00fccke"

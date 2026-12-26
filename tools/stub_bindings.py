@@ -18,23 +18,24 @@ imports fine there, but every record it builds raises.
     pytest tests/test_csm.py -q          # or render a deck by hand
     python tools/stub_bindings.py remove
 
-Run the tests you are writing, not the whole suite. Three things fail against
-these stubs and are not bugs, all of them because an undeclared command has no
-parameter types to work from:
+CI runs the suite against these stubs. Three things fail there and are not
+bugs, all of them because an undeclared command has no parameter types to work
+from:
 
 * **A plain `str` comes out quoted.** Where a real .err declares a parameter
   `kw`, `var` or `ref`, layer 2 emits it bare. `model.control("BEAM", "SMOO",
   ...)` gives `CTRL "SMOO" YES` here and `CTRL SMOO YES` for real. Writing
   `Kw(...)` where a value is a keyword makes a test true under both, which is
   a good habit anyway.
-* **`bearskin.check` finds nothing.** It reports enum values the .err file
-  does not list, and these files list none, so `tests/test_check.py` is
-  meaningless against them.
+* **`bearskin.check` finds less.** It reports enum values the .err file does
+  not list, and these files list none. A number given without its parameter
+  name is known only where it comes first in a record that declares it.
 * **The reference decks do not match.** Byte-exactness is a statement about
   real bindings.
 
-As of this writing that is 32 failures in `test_check`, `test_emit`,
-`test_model` and `test_wommelsdorf`, and everything else passes.
+`tests/real_bindings.txt` lists the tests this makes fail, and
+`tests/conftest.py` expects exactly those to fail while the stubs are in
+place. Everything else passes.
 
 `install` refuses to overwrite real bindings, because they take a licensed
 installation to rebuild and these are worthless by comparison. `remove` only
@@ -56,13 +57,19 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from bearskin.generate import OUT_DIR, main as generate  # noqa: E402
+from bearskin.generate import (  # noqa: E402
+    OUT_DIR,
+    STUB_MARKER,
+    main as generate,
+    mark_stubs,
+    stub_modules,
+)
 
 #: Written beside the stubs so `remove` can tell them from the real thing.
-MARKER = OUT_DIR / "_stub_bindings"
+MARKER = OUT_DIR / STUB_MARKER
 
 COMMANDS = {
-    "aqua": "HEAD END NORM CONC STEE BMAT MAT MATE NMAT SREC SECT POLY VERT CTRL ECHO SSLA CURF CUT RF TVAR SPT CS INTE LAY CIRC NEFF LRF CRF",
+    "aqua": "HEAD END NORM CONC STEE BMAT MAT MATE NMAT SREC SECT POLY VERT CTRL ECHO SSLA CURF CUT RF TVAR SPT CS INTE LAY CIRC NEFF LRF CRF PROF SCIT SCIR SVAL EDGB CABL TIMB MASO",
     "sofimshc": "HEAD END SYST CTRL ECHO GRP SPT SPTP SLN SLNS SAR SARB SARN SARS SVO SVOB STOR GAX GAXA GAXV GAXH GAXP COOR SPTS",
     "sofimsha": "HEAD END SYST CTRL ECHO GRP NODE QUAD BEAM SPRI BRIC RSET SBOX",
     "sofiload": "HEAD END LC ACT LINE POIN NODE QUAD BRIC AREA LANE TRAI TRPL COPY CTRL ECHO",
@@ -96,8 +103,8 @@ def write_err_files(directory: Path) -> None:
 
 
 def real_bindings_present() -> bool:
-    generated = [p for p in OUT_DIR.glob("*.py") if p.stem != "__init__"]
-    return bool(generated) and not MARKER.exists()
+    generated = {p.stem for p in OUT_DIR.glob("*.py")} - {"__init__"}
+    return bool(generated - stub_modules())
 
 
 def install(force: bool) -> int:
@@ -114,11 +121,7 @@ def install(force: bool) -> int:
     with tempfile.TemporaryDirectory() as tmp:
         write_err_files(Path(tmp))
         generate(["--install", tmp])
-    MARKER.write_text(
-        "Stub bindings, written by tools/stub_bindings.py. They validate no\n"
-        "parameter name. Run python -m bearskin.generate for the real ones.\n",
-        "utf-8",
-    )
+    mark_stubs(set(COMMANDS))
     print("\nSTUB bindings installed. They check the shape of a record, not")
     print("whether SOFiSTiK would accept it. python -m bearskin.generate")
     print("replaces them; python tools/stub_bindings.py remove deletes them.")
@@ -129,10 +132,10 @@ def remove() -> int:
     if not MARKER.exists():
         print("no stub bindings here; nothing removed.", file=sys.stderr)
         return 1
-    for path in [*OUT_DIR.glob("*.py"), *OUT_DIR.glob("*.pyi")]:
-        if path.stem != "__init__":
-            path.unlink()
-    MARKER.unlink()
+    for module in stub_modules():
+        for suffix in (".py", ".pyi"):
+            (OUT_DIR / f"{module}{suffix}").unlink(missing_ok=True)
+    mark_stubs(set())
     print("stub bindings removed.")
     return 0
 

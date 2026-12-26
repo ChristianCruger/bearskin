@@ -17,7 +17,7 @@ from ..settings import (
 from ..values import Kw, Str
 from ._bindings import _bare, _reference, sofimshc
 from .core import ModelCore, _millimetres
-from .handles import AreaRef, GroupRef, LineRef, Point, PointRef, VolumeRef
+from .handles import AreaRef, GroupRef, LineRef, Point, PointRef, VolumeRef, _section
 
 if TYPE_CHECKING:
     from ..emit import Node
@@ -31,7 +31,7 @@ if TYPE_CHECKING:
         SystemType,
     )
     from ..values import Keyword, Number
-    from .handles import MaterialRef
+    from .handles import MaterialRef, SectionRef
     from .materials import PolygonSection, Section
 
 
@@ -1088,7 +1088,7 @@ class Structure(ModelCore):
         start: PointRef,
         end: PointRef,
         *,
-        section: "Section | PolygonSection | None" = None,
+        section: "Section | PolygonSection | SectionRef | int | None" = None,
         group: int | GroupRef | None = None,
         fix: Support | None = None,
         release_start: Release | None = None,
@@ -1108,7 +1108,11 @@ class Structure(ModelCore):
         are given. A line that carries beam elements wants both: the section
         they are meshed with, and the element group they belong to. A line
         that only bounds a structural area or only holds a support wants
-        neither.
+        neither. A section layer 3 does not write is given by its number::
+
+            hea = SectionRef(model.ids.take("section"))
+            model.add("AQUA", aqua.prof(hea, Kw("HEA"), 200, mno=s355))
+            model.line(a, b, section=hea)
 
         fix (``FIX``)
             The support condition along the whole line: ``"pinned"``, or the
@@ -1150,7 +1154,7 @@ class Structure(ModelCore):
                 npe=end,
                 ref=axis,
                 sdiv=_subdivision(divisions, element_size),
-                sno=None if section is None else section.ref,
+                sno=_section(section),
                 grp=group,
                 fix=support(fix),
                 fixa=release(release_start),
@@ -1201,7 +1205,7 @@ class Structure(ModelCore):
         points: Sequence[PointRef],
         *,
         closed: bool = False,
-        section: "Section | PolygonSection | None" = None,
+        section: "Section | PolygonSection | SectionRef | int | None" = None,
         group: int | GroupRef | None = None,
         fix: Support | None = None,
         divisions: int | None = None,

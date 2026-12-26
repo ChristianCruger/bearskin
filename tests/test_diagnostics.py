@@ -18,7 +18,7 @@ from bearskin.model import Model
 from bearskin.run import Message, Result, _attach_sources
 from bearskin.run import run as run_deck
 from bearskin.settings import _choice
-from bearskin.values import Q
+from bearskin.values import Kw, Q, render_value
 from bearskin.view import summary as deck_summary
 
 
@@ -158,3 +158,80 @@ def test_view_summary_marks_unstated_default_gravity():
     mesh.add(Record("SYST", [("TYPE", "3D")]))
     text = deck_summary(deck)
     assert "Gravity: +z (SOFiSTiK default, not stated)" in text
+
+
+def test_a_deck_that_cannot_be_written_leaves_the_old_file(tmp_path):
+    dat = tmp_path / "out.dat"
+    dat.write_text("previous")
+    deck = Deck(trace=False)
+    deck.block("AQUA", "Br\u00fccke")
+    with pytest.raises(UnicodeEncodeError):
+        deck.write(dat, encoding="ascii")
+    assert dat.read_text() == "previous"
+    deck.write(dat)
+    assert "HEAD Br\u00fccke" in dat.read_text(encoding="utf-8")
+
+
+def _loaded(*ase: Record, support: "Record | None" = None, system: str = "SPAC") -> Deck:
+    deck = Deck(trace=False)
+    mesh = deck.block("SOFIMSHC", "System")
+    mesh.add(Record("SYST", [("TYPE", Kw(system))]), Record("SPT", [("NO", 1)]))
+    if support is not None:
+        mesh.add(support)
+    deck.block("SOFILOAD", "Loads").add(*(Record("LC", [("NO", n)]) for n in (1, 2, 3)))
+    deck.block("ASE", "Analysis").add(*ase)
+    return deck
+
+
+def _advice(deck: Deck, kind: str) -> list[str]:
+    return [note.message for note in advisories(deck) if note.kind == kind]
+
+
+def test_a_load_case_no_analysis_names_is_reported():
+    one = Record("LC", [("NO", 1)])
+    assert _advice(_loaded(one), "workflow") == ["no analysis computes load case 2, 3"]
+    # Taken up as a list, in a case built out of others, or as a primary case.
+    assert _advice(_loaded(Record("LC", [("NO", [1, 2])]), Record("LCC", [("NO", 3)])),
+                   "workflow") == []
+    assert _advice(_loaded(one, Record("LCC", [("NO", 2)]), Record("SYST", [("PLC", 3)])),
+                   "workflow") == []
+
+
+@pytest.mark.parametrize("ase", [
+    [Record("LC", [("NO", Kw("ALL"))])],
+    [Record("LC", [("NO", 1)]), Record("LC (2 3 1)", ())],  # raw text
+    [],
+])
+def test_an_analysis_that_may_take_any_case_reports_none(ase):
+    assert _advice(_loaded(*ase), "workflow") == []
+
+
+def test_a_structure_with_nothing_to_hold_it_is_reported():
+    [message] = _advice(_loaded(), "support")
+    assert "no support, spring or bedding" in message
+    release = Record("SLN", [("NO", 1), ("FIXA", Kw("MY"))])  # a hinge is no support
+    assert _advice(_loaded(support=release), "support")
+
+
+@pytest.mark.parametrize("support", [
+    Record("SPT", [("NO", 2), ("FIX", Kw("PP"))]),
+    Record("SPTS", [("NO", 1)]),
+    Record("SPT 2 X 0 FIX PP", ()),
+])
+def test_any_support_or_raw_text_is_enough(support):
+    assert _advice(_loaded(support=support), "support") == []
+
+
+def test_a_system_that_extends_another_may_be_held_there():
+    assert _advice(_loaded(system="REST"), "support") == []
+
+
+def test_numpy_scalars_are_numbers():
+    np = pytest.importorskip("numpy")
+    assert render_value(np.int64(4)) == "4"
+    assert render_value(np.float64(1.5)) == "1.5"
+    assert render_value(np.float32(0.25)) == "0.25"
+    with pytest.raises(TypeError):
+        render_value(np.bool_(True))
+    with pytest.raises(ValueError, match="non-finite"):
+        render_value(np.float32("nan"))

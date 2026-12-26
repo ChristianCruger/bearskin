@@ -38,9 +38,10 @@ mypy
 ```
 
 Without SOFiSTiK, `pytest` and `mypy` still run, and most of the suite is
-skipped. The README's *Without SOFiSTiK* section says what runs. CI runs
-exactly that configuration, so a change that needs layer 2 must also be
-tested on a machine with an installation.
+skipped. The README's *Without SOFiSTiK* section says what runs. CI runs that
+configuration, and the suite again against stub bindings. Neither runs
+SOFiSTiK, so a change that needs layer 2 must also be tested on a machine
+with an installation.
 
 ## Before you open a pull request
 
@@ -52,6 +53,8 @@ tested on a machine with an installation.
   `tests/test_quad_tbeam.py` and `tests/test_wommelsdorf.py`.
 - When layer 3 or an example calls a new layer-2 command, add it to
   `tools/stub_bindings.py`. `tests/test_generate.py` checks this.
+- A new test that needs a parameter name, type or unit fails against the stub
+  bindings. Add its id to `tests/real_bindings.txt`.
 - Edit the generator (`src/bearskin/generate.py`), never its output.
 
 ## Where things go

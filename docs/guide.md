@@ -98,6 +98,7 @@ python -m bearskin.view my_model.py --summary # headless geometry, load, and che
 - `model.material_law(...)`, `model.material_curves(...)`, `model.stress_strain(...)` — nonlinear constitutive laws (`SSLA`, `MEXT`, `SLAW`, Mohr/Lade/fibre concrete)
 - `model.section(...)` — rectangular / T-beam section (`SREC`) with `RebarLayer`
 - `model.polygon_section(...)` — general / hollow / varying master section (`SECT`, `POLY`, `VERT`, `CIRC`, `SectionVariable`, `ShearCut`, `LineBars`, `CircleBars`, `PerimeterBars`, `Bar`, `NonEffective`). `later_parts=[SectionPart(stage, outline, material)]` casts the rest of the section later (`CS`): a flange on a web, a slab on a precast girder. It stays one beam element; `stages.groups(in_situ=...)` puts the wet weight on the earlier part. See `examples/composite_beam.py`
+- Rolled profiles, tubes and other sections have no method: write the record with `model.add("AQUA", aqua.prof(hea, Kw("HEA"), 200, mno=steel))`, where `hea = SectionRef(model.ids.take("section"))`, and pass `section=hea` to `model.line`
 
 ### Structural geometry (`SOFiMSHC`)
 - `model.system(kind, gravity=..., group_divisor=...)` — the one system of every model, structural geometry or elements (`SYST`, in the block that needs it). `CTRL MESH` is derived from the geometry; `model.sofimshc.control(meshing=...)` overrides it

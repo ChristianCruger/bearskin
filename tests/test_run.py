@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "examples"))
 
 from bearskin.emit import Deck, Record  # noqa: E402
-from bearskin.model import Model  # noqa: E402
+from bearskin.model import Model, SectionRef  # noqa: E402
 from bearskin.modules import aqua  # noqa: E402
 from bearskin.run import (  # noqa: E402
     ENV_VAR,
@@ -27,6 +27,7 @@ from bearskin.run import (  # noqa: E402
     SofistikError,
     SofistikNotFound,
     _attach_sources,
+    _glob_installs,
     _licence_problem,
     _parse_console,
     _parse_positions,
@@ -36,6 +37,7 @@ from bearskin.run import (  # noqa: E402
     run,
     start,
 )
+from bearskin.stamp import StaleResults  # noqa: E402
 from bearskin.values import Kw  # noqa: E402
 
 POSITIONS = (
@@ -338,6 +340,42 @@ def test_check_raises_on_a_broken_deck(tmp_path):
     deck.write(dat)
     with pytest.raises(SofistikError):
         run(dat, echo=False, check=True, timeout=300)
+
+
+def _hea_cantilever(factor: float = 1.0) -> Model:
+    model = Model(header="Br\u00fccke")
+    model.code("EN", "199X-200X")
+    steel = model.steel(grade="S355")
+    hea = SectionRef(model.ids.take("section"))
+    model.add("AQUA", aqua.prof(hea, Kw("HEA"), 200, mno=steel))
+    model.system("spatial", gravity="-z")
+    model.line(model.point(0, fix="fixed"), model.point(5), section=hea)
+    model.load_case(
+        model.action("G"), "Eigengewicht Br\u00fccke \u03b3", dead_load_factor=factor
+    )
+    model.analyse()
+    return model
+
+
+@needs_sofistik
+@pytest.mark.parametrize("sps", _glob_installs(), ids=lambda path: path.parent.name[-4:])
+def test_a_rolled_profile_runs_in_every_installed_release(tmp_path, sps):
+    """A section by layer 2, a title outside ASCII, and a run that then fails."""
+    dat = tmp_path / "hea.dat"
+    result = _hea_cantilever().run(dat, sofistik=sps, echo=False, timeout=300)
+    assert result.ok, result.summary()
+    with result.database(install=sps.parent) as db:
+        [case] = db.records("CLC_CTRL", 1)
+        assert "'Eigengewicht Br\u00fccke \u03b3'" in db.summary()
+    # EN 10365: 53.8 cm2, and steel at 78.5 kN/m3, over 5 m.
+    assert abs(case["rz"]) == pytest.approx(53.8e-4 * 78.5 * 5, rel=0.01)
+
+    broken = _hea_cantilever(2.0)
+    broken.raw("AQUA", "SREC NO ABC XX YY")
+    failed = broken.run(dat, sofistik=sps, echo=False, timeout=300)
+    assert not failed.ok
+    with pytest.warns(StaleResults, match="earlier run"):
+        failed.database(install=sps.parent).close()
 
 
 # -- handing results to a reader ------------------------------------------

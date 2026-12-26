@@ -7,11 +7,11 @@ line-continuation rule. Everything above it produces objects defined here.
 
 from __future__ import annotations
 
-import io
 from dataclasses import dataclass, field
-from typing import Iterable, Sequence
+from pathlib import Path
+from typing import Sequence
 
-from .values import Raw, render_value
+from .values import render_value
 
 NEWLINE = "\r\n"
 MAX_RECORD_WIDTH = 100
@@ -283,9 +283,15 @@ class Deck:
     def render(self, newline: str = NEWLINE) -> str:
         return "".join(line + newline for line in self.lines())
 
-    def write(self, path, newline: str = NEWLINE, encoding: str = "ascii") -> None:
-        with io.open(path, "w", encoding=encoding, newline="") as handle:
-            handle.write(self.render(newline))
+    def write(self, path, newline: str = NEWLINE, encoding: str = "utf-8") -> None:
+        """Write the ``.dat`` file.
+
+        SOFiSTiK 2026 and 2027 read UTF-8 without a byte order mark, so a
+        title may hold any letter. The text is built and encoded before the
+        file is opened, so an error in either leaves the old file.
+        """
+        data = self.render(newline).encode(encoding)
+        Path(path).write_bytes(data)
 
 
 def _banner(text: str) -> list[str]:

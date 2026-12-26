@@ -33,7 +33,7 @@ a looser tolerance.
 ``GEOM``, ``DIRE`` and ``PARA`` in a block that also designs -- *Global design
 parameter PARA only allowed in sepatate BEMESS run!* -- so ``Model`` derives a
 second block for them rather than asking the model script to open one. See
-``AGENTS.md``, "One module, more than one block, and a directive between two".
+``docs/devlog.md``, "One module, more than one block, and a directive between two".
 """
 
 from __future__ import annotations

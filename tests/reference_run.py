@@ -8,7 +8,7 @@ is a call rather than a copy.
 The comparison is deliberately loose. Two decks that describe the same
 structure need not produce identical characters, and SOFiSTiK prints to a fixed
 number of digits, so agreement to one unit of the last printed digit is the
-honest test. See ``AGENTS.md``, "The second reference model".
+honest test. See ``docs/devlog.md``, "The second reference model".
 
 The helpers this builds on -- :func:`conftest.design_rows` and
 :func:`conftest.within_one_printed_digit` -- are in ``conftest.py``, because a

@@ -15,7 +15,7 @@ import continuous_beam  # noqa: E402
 import wommelsdorf_beam  # noqa: E402
 import wommelsdorf_tbeam  # noqa: E402
 from bearskin.check import check, report  # noqa: E402
-from bearskin.model import Model, Point, RebarLayer, Ref  # noqa: E402
+from bearskin.model import Model, Point, RebarLayer, Ref, SectionRef  # noqa: E402
 from bearskin.modules import aqua, ase, beam, decreator, sofiload, sofimshc  # noqa: E402
 from bearskin.values import Kw, Raw, Var  # noqa: E402
 
@@ -605,3 +605,95 @@ def test_typo_hints_in_layer_2_and_settings():
     model = Model(trace=False)
     with pytest.raises(ValueError, match="did you mean 'uniaxial'"):
         model.beam.control(forces="uniaxal")  # type: ignore[arg-type]
+
+
+# -- sections layer 3 does not write --------------------------------------
+
+
+@pytest.mark.parametrize("record", [
+    aqua.prof(9, Kw("HEA"), 200), aqua.scit(9, d=600), aqua.sval(9, a=0.1),
+    aqua.edgb(9, h=800, b=400), aqua.cabl(9, d=50),
+])
+def test_every_kind_of_section_can_be_given_to_a_line(record):
+    model = base_model()
+    model.add("AQUA", record)
+    start, end = model.point(20.0), model.point(30.0)
+    model.line(start, end, section=SectionRef(9))
+    model.lines([start, end], section=9)
+    assert model.check() == []
+
+
+def test_a_profile_inside_a_section_is_not_that_section_again():
+    model = base_model()
+    model.add("AQUA", aqua.sect(9), aqua.prof(9, Kw("HEA"), 200), aqua.prof(9, Kw("HEA"), 100))
+    assert model.check() == []
+
+
+def test_a_handle_of_another_kind_is_no_section():
+    model = base_model()
+    steel = model.steel(grade="S355")
+    with pytest.raises(TypeError, match="takes a section"):
+        model.line(model.point(20.0), model.point(30.0), section=steel)  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="takes a section"):
+        model.beam_element(  # type: ignore[arg-type]
+            model.node(Point(0)), model.node(Point(1)), section=steel)
+    with pytest.raises(TypeError, match="takes a section"):
+        model.line(model.point(20.0), model.point(30.0),
+                   section=model.action("G"))  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("between", [
+    [], [aqua.stee(7, Kw("S"), 355)],
+])
+def test_a_shape_of_a_section_is_no_section(between):
+    """SOFiSTiK: "section number 9 is not defined", unless the SECT has ended."""
+    model = base_model()
+    model.add("AQUA", aqua.sect(8), aqua.prof(7, Kw("HEA"), 100), *between,
+              aqua.prof(no=9))
+    model.line(model.point(20.0), model.point(30.0), section=9)
+    assert [p.kind for p in model.check()] == ([] if between else ["undefined"])
+
+
+def test_one_record_may_be_a_section_and_a_shape():
+    model = base_model()
+    profile = aqua.prof(no=9)
+    model.add("AQUA", profile, aqua.sect(8), profile)
+    model.line(model.point(20.0), model.point(30.0), section=9)
+    assert model.check() == []
+
+
+@pytest.mark.parametrize("material", [
+    aqua.timb(7, Kw("GL"), 24), aqua.timb(no=7), aqua.maso(7), aqua.conc(7, Kw("C"), 30),
+])
+def test_a_material_is_known_by_its_first_value_too(material):
+    model = base_model()
+    model.add("AQUA", material, aqua.srec(9, h=1, b=1, mno=7))
+    assert model.check() == []
+
+
+@pytest.mark.parametrize(("text", "known"), [
+    ("STEE NO 7 TYPE S CLAS 355", True),
+    ("ECHO FULL NO; stee 7 S 355", True),
+    ("#include materials.dat", True),
+    ("ECHO FULL NO", False),
+    ("#define SIZE 200", False),
+])
+def test_a_number_that_raw_text_may_declare_is_left_to_sofistik(text, known):
+    model = base_model()
+    model.raw("AQUA", text)
+    model.add("AQUA", aqua.prof(9, Kw("HEA"), 200, mno=7))
+    assert [p.kind for p in model.check()] == ([] if known else ["undefined"])
+
+
+@pytest.mark.parametrize("arguments", [
+    {"type": Kw("REST"), "gdiv": 1000}, {"gdiv": 1000, "type": Kw("REST")},
+])
+def test_a_restart_may_have_its_supports_already(arguments):
+    from bearskin.check import advisories
+    from bearskin.emit import Deck
+    from bearskin.modules import ase, sofimsha
+
+    deck = Deck()
+    deck.block("SOFIMSHA").add(sofimsha.syst(**arguments))
+    deck.block("ASE").add(ase.lc(1))
+    assert advisories(deck) == []

@@ -67,6 +67,9 @@ PROTOCOL_END = re.compile(r"^\s*(?:$|\+{5}|\*{3}|TIME NEEDED|DATE )")
 #: the protocol nor .error_positions holds a numbered message.
 LICENCE_PROBLEM = re.compile(r"Licensing problem!\s*\n(?P<text>.*)")
 
+#: How sps takes the name of the database, in any of its spellings.
+CDB_ARGUMENT = re.compile(r"[-/]cdb[:=](?P<name>.*)", re.IGNORECASE | re.DOTALL)
+
 #: Files SOFiSTiK writes beside the .dat, by extension.
 ARTIFACTS = {
     "cdb": ".cdb",
@@ -137,6 +140,11 @@ class Result:
     stdout: str
     messages: list[Message] = field(default_factory=list)
     artifacts: dict[str, Path] = field(default_factory=dict)
+    #: Whether the database is as it was before the run.
+    unchanged: bool = False
+    #: The database as the run left it: what :func:`bearskin.stamp.identity`
+    #: gave, or None when that is not known.
+    written: tuple[int, int] | None = None
 
     @property
     def ok(self) -> bool:
@@ -177,12 +185,31 @@ class Result:
 
             with result.database() as db:
                 forces = db.beam_forces(case=dead)
+
+        Warns with :class:`~bearskin.stamp.StaleResults` when the run failed
+        or left the database alone, because SOFiSTiK leaves in it whatever an
+        earlier run stored, and when a later run has changed it since.
         """
         from .cdb import CdbError, Database
 
         if self.cdb is None:
             raise CdbError(f"{self.dat.name} wrote no results database")
+        self._warn_if_old()
         return Database(self.cdb, install=install)
+
+    def _warn_if_old(self) -> None:
+        if self.cdb is None:
+            return
+        run, cdb = f"the run of {self.dat.name}", self.cdb.name
+        if self.written is not None and stamp.identity(self.cdb) != self.written:
+            text = f"{cdb} has changed since {run}"
+        elif not self.ok:
+            text = f"{run} failed, so {cdb} may hold results of an earlier run"
+        elif self.unchanged:
+            text = f"{run} did not change {cdb}, which holds results of an earlier run"
+        else:
+            return
+        warnings.warn(text, stamp.StaleResults, stacklevel=3)
 
     @property
     def listing(self) -> Path | None:
@@ -222,13 +249,15 @@ class Result:
                 forces = cdb.get_beam_sections()
 
         bearskin knows nothing about the reader, so a private one plugs in
-        without bearskin depending on it.
+        without bearskin depending on it. Warns about the results of
+        another run, as :meth:`database` does.
         """
         if self.cdb is None:
             detail = "" if self.ok else f"; the run failed:\n{self.summary()}"
             raise FileNotFoundError(
                 f"{self.dat.name} produced no results database{detail}"
             )
+        self._warn_if_old()
         return reader(self.cdb)
 
 
@@ -292,7 +321,7 @@ def run(
 
     SOFiSTiK writes its output beside the ``.dat`` file, so the run happens in
     that directory. Set ``urs`` to run a single program block, ``cdb`` to name
-    the results database, and ``continue_on_error`` to keep going past an
+    the results database, which goes there too whatever folder it names, and ``continue_on_error`` to keep going past an
     error (``sps -R``). Pass ``check=True`` to raise on failure. ``sources``,
     when given (e.g. from :meth:`~bearskin.emit.Deck.source_map`), maps
     1-based ``.dat`` line numbers to exact Python source locations.
@@ -337,8 +366,9 @@ def start(
     argv.append("-B" if echo else "-B0")
     if urs is not None:
         argv.append(f"-urs:{urs}")
-    if cdb is not None:
-        argv.append(f"-cdb:{Path(cdb).name}")
+    name, extra_args = _database_name(cdb, extra_args)
+    if name:
+        argv.append(f"-cdb:{name}")
     if continue_on_error:
         argv.append("-R")
     argv.extend(extra_args)
@@ -349,9 +379,7 @@ def start(
 
     # Any run changes the database, so the old stamp is voided first. After a
     # partial run it stays void: the results are of more than one deck.
-    database = dat.with_suffix(".cdb")
-    if cdb is not None:
-        database = dat.parent / Path(cdb).with_suffix(".cdb").name
+    database = (dat.with_name(name) if name else dat).with_suffix(".cdb")
     script = script or stamp.running_script()
     before = stamp.identity(database)
     try:
@@ -359,10 +387,10 @@ def start(
     except OSError:
         pass  # the run changes the database, which voids the old stamp too
     partial = urs is not None or any(
-        arg.lower().startswith(("-urs", "-cdb")) for arg in extra_args
+        arg.lower().startswith(("-urs", "/urs")) for arg in extra_args
     )
     # Read before the run, in case the file is written again during it.
-    deck = None if partial else stamp.digest(dat.read_text(encoding="latin-1"))
+    deck = None if partial else stamp.digest(_read_deck(dat))
 
     process = subprocess.Popen(
         argv,
@@ -375,6 +403,26 @@ def start(
     )
     return Running(dat, process, sources=sources, deck=deck, database=database,
                    script=script, before=before)
+
+
+def _database_name(
+    cdb: str | Path | None, extra_args: Sequence[str]
+) -> tuple[str, list[str]]:
+    """The one database the caller names, if any, and the other arguments.
+
+    sps takes the first ``-cdb:`` of several and drops its folder. So bearskin
+    passes one, without a folder, and knows which database the run writes.
+    """
+    names = [] if cdb is None else [str(cdb)]
+    others = []
+    for arg in extra_args:
+        if found := CDB_ARGUMENT.fullmatch(arg):
+            names.append(found["name"].strip('"'))
+        else:
+            others.append(arg)
+    if len(names) > 1:
+        raise ValueError(f"the database is named more than once: {', '.join(names)}")
+    return (Path(names[0]).name if names else ""), others
 
 
 class Running:
@@ -399,6 +447,7 @@ class Running:
         self._database = database
         self._script = script
         self._before = before
+        self._result: Result | None = None
 
     def cancel(self) -> None:
         """Stop the run, and every program block it started.
@@ -422,8 +471,10 @@ class Running:
 
         After ``timeout`` seconds the run is cancelled and
         :class:`subprocess.TimeoutExpired` raised, as :func:`subprocess.run`
-        does.
+        does. Waiting again gives the same result.
         """
+        if self._result is not None:
+            return self._result
         try:
             out, err = self.process.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
@@ -440,22 +491,26 @@ class Running:
             messages.extend(_licence_problem(stdout or _read_protocol(dat), dat))
         _attach_sources(messages, dat, sources=self._sources)
 
+        artifacts = {name: dat.with_suffix(suffix) for name, suffix in ARTIFACTS.items()}
+        if self._database is not None:  # cdb= may have named another
+            artifacts["cdb"] = self._database
+        written = stamp.identity(artifacts["cdb"])
+        # sps can end well and leave the database alone, by an option.
+        unchanged = self._before is not None and written == self._before
         result = Result(
             dat=dat,
             returncode=self.process.returncode,
             stdout=stdout,
             messages=messages,
-            artifacts={
-                name: dat.with_suffix(suffix)
-                for name, suffix in ARTIFACTS.items()
-                if dat.with_suffix(suffix).is_file()
-            },
+            artifacts={name: path for name, path in artifacts.items() if path.is_file()},
+            unchanged=unchanged,
+            written=written,
         )
+        self._result = result
         database = self._database
-        # A run that left the database alone, by an sps option, made none of it.
         if (result.ok and not self.cancelled and self._deck is not None
-                and database is not None
-                and stamp.identity(database) not in (None, self._before)):
+                and database is not None and not unchanged
+                and written is not None):
             try:
                 stamp.write(self._deck, database, self._script)
             except OSError as error:
@@ -612,9 +667,21 @@ def _attach_sources(
             message.context = _line_context(lines, message.line, context_lines)
 
 
+def _read_deck(dat: Path) -> str:
+    """The text of a deck, which bearskin writes in UTF-8 and Teddy may not.
+
+    Bytes that are valid UTF-8 are read as that, whoever wrote them.
+    """
+    raw = dat.read_bytes()
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return raw.decode("cp1252", errors="replace")
+
+
 def _dat_lines(dat: Path) -> list[str]:
     try:
-        return dat.read_text(encoding="ascii", errors="replace").splitlines()
+        return _read_deck(dat).splitlines()
     except OSError:
         return []
 
