@@ -120,6 +120,13 @@ ALSO_DECLARES: dict[tuple[str, str], dict[str, str]] = {
     ("SOFIMSHA", "GRP"): {"NO": "group"},
 }
 
+#: AQUA records that leave the ``SECT`` above them open, so that a ``PROF``
+#: after them is one of its shapes. Each was run in SOFiSTiK 2027. After any
+#: other record the check takes a ``PROF`` for a section of its own.
+_IN_SECT = frozenset(
+    {"POLY", "VERT", "PROF", "LRF", "RF", "CURF", "CUT", "SV", "ECHO"}
+)
+
 #: Where CSM stores construction stage n: its total state from
 #: ``STAGE_TOTAL + n``, and what the stage changed from ``STAGE_CHANGE + n``.
 STAGE_TOTAL = 4000
@@ -165,6 +172,15 @@ def _stage_cases(params: dict[str, Any]) -> Iterator[tuple[str, int]]:
 DERIVES: dict[tuple[str, str], Any] = {
     ("CSM", "CS"): _stage_cases,
 }
+
+#: (module, record) -> every space it declares in.
+_SPACES: dict[tuple[str, str], set[str]] = {
+    key: {space} for key, (space, _) in DECLARES.items()
+}
+for _key, _also in ALSO_DECLARES.items():
+    _SPACES.setdefault(_key, set()).update(_also.values())
+for _key in DERIVES:
+    _SPACES.setdefault(_key, set()).add("load_case")
 
 #: (module, record) -> {parameter: space} for a number that must exist already.
 REFERENCES: dict[tuple[str, str], dict[str, str]] = {
@@ -300,6 +316,7 @@ def check(deck: Deck, *, include_advisories: bool = False) -> list[Problem]:
     declared: dict[str, set[int]] = {}
     duplicates: list[Problem] = []
     enums: list[Problem] = []
+    shapes = _shapes(deck)
 
     # First pass: every number the deck brings into being, plus the check that
     # needs no knowledge of the rest of the deck.
@@ -308,6 +325,8 @@ def check(deck: Deck, *, include_advisories: bool = False) -> list[Problem]:
         enums.extend(_check_enums(module, record, spec, source))
         enums.extend(_check_units(module, record, spec, source))
         enums.extend(_check_lengths(module, record, spec, source))
+        if id(record) in shapes:
+            continue
         for space, number, defines in _declarations(key, record, spec):
             pool = declared.setdefault(space, set())
             if number in pool and defines:
@@ -322,9 +341,10 @@ def check(deck: Deck, *, include_advisories: bool = False) -> list[Problem]:
 
     # Second pass: references, now that every declaration is known.
     undefined: list[Problem] = []
+    unread = _unread_spaces(deck)
     for module, record, spec, source in _records(deck):
         for space, number, param in _uses((module, record.name), record, spec):
-            if number not in declared.get(space, ()):
+            if space not in unread and number not in declared.get(space, ()):
                 undefined.append(
                     Problem(
                         "undefined", module, record.name,
@@ -500,7 +520,7 @@ def _unsupported(deck: Deck) -> list[Problem]:
         if record.name in _SUPPORTS or "FIX" in params or _is_raw(record):
             return []
         if record.name == "SYST" and system is None:
-            kind = next((v for _, v in record.args), None)
+            kind = params.get("TYPE", params.get(None))
             if isinstance(kind, Kw) and kind.text.upper() == "REST":
                 return []  # the supports may be in the system it extends
             system = (module, source)
@@ -518,6 +538,43 @@ def _unsupported(deck: Deck) -> list[Problem]:
 def _is_raw(record: Record) -> bool:
     """Whether a record is verbatim text, which nothing here reads."""
     return not record.args and len(record.name.split()) > 1
+
+
+def _unread_spaces(deck: Deck) -> set[str]:
+    """The spaces a raw record declares in, whose numbers nothing here reads.
+
+    Only the names of the records in the text are looked at. An ``#include``
+    may declare anything its module can.
+    """
+    out: set[str] = set()
+    for module, record, _, _ in _records(deck):
+        if not _is_raw(record):
+            continue
+        names = {
+            words[0].upper()
+            for line in record.name.splitlines()
+            for statement in line.split(";")
+            if (words := statement.split())
+        }
+        everything = any(name.startswith("#") for name in names)
+        for (owner, name), spaces in _SPACES.items():
+            if owner == module and (everything or name in names):
+                out |= spaces
+    return out
+
+
+def _shapes(deck: Deck) -> set[int]:
+    """The ``id`` of every ``PROF`` that is a shape of the ``SECT`` above it."""
+    out: set[int] = set()
+    for block in deck.programs:
+        inside = False
+        for node in block.body:
+            if not isinstance(node, Record) or block.module.upper() != "AQUA":
+                continue
+            if inside and node.name == "PROF":
+                out.add(id(node))
+            inside = node.name == "SECT" or (inside and node.name in _IN_SECT)
+    return out
 
 
 def report(problems: list[Problem]) -> str:
@@ -626,7 +683,14 @@ def _declarations(
             yield space, number, False
     if not wanted:
         return
-    for name, value in _params(record, spec):
+    command = spec.get(record.name)
+    if command and not command.declared and key in DECLARES and record.args:
+        # The .err file has no parameters for it, and its number comes first.
+        if record.args[0][0] is None:
+            wanted[""] = wanted[DECLARES[key][1]]
+    for index, (name, value) in enumerate(_params(record, spec)):
+        if name is None and index:
+            continue
         found = wanted.get(name or "")
         if found is None:
             continue

@@ -637,3 +637,54 @@ def test_a_handle_of_another_kind_is_no_section():
     with pytest.raises(TypeError, match="takes a section"):
         model.beam_element(  # type: ignore[arg-type]
             model.node(Point(0)), model.node(Point(1)), section=steel)
+    with pytest.raises(TypeError, match="takes a section"):
+        model.line(model.point(20.0), model.point(30.0),
+                   section=model.action("G"))  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("between", [
+    [], [aqua.stee(7, Kw("S"), 355)],
+])
+def test_a_shape_of_a_section_is_no_section(between):
+    """SOFiSTiK: "section number 9 is not defined", unless the SECT has ended."""
+    model = base_model()
+    model.add("AQUA", aqua.sect(8), aqua.prof(7, Kw("HEA"), 100), *between,
+              aqua.prof(no=9))
+    model.line(model.point(20.0), model.point(30.0), section=9)
+    assert [p.kind for p in model.check()] == ([] if between else ["undefined"])
+
+
+@pytest.mark.parametrize("material", [
+    aqua.timb(7, Kw("GL"), 24), aqua.timb(no=7), aqua.maso(7), aqua.conc(7, Kw("C"), 30),
+])
+def test_a_material_is_known_by_its_first_value_too(material):
+    model = base_model()
+    model.add("AQUA", material, aqua.srec(9, h=1, b=1, mno=7))
+    assert model.check() == []
+
+
+@pytest.mark.parametrize(("text", "known"), [
+    ("STEE NO 7 TYPE S CLAS 355", True),
+    ("ECHO FULL NO; stee 7 S 355", True),
+    ("#include materials.dat", True),
+    ("ECHO FULL NO", False),
+])
+def test_a_number_that_raw_text_may_declare_is_left_to_sofistik(text, known):
+    model = base_model()
+    model.raw("AQUA", text)
+    model.add("AQUA", aqua.prof(9, Kw("HEA"), 200, mno=7))
+    assert [p.kind for p in model.check()] == ([] if known else ["undefined"])
+
+
+@pytest.mark.parametrize("arguments", [
+    {"type": Kw("REST"), "gdiv": 1000}, {"gdiv": 1000, "type": Kw("REST")},
+])
+def test_a_restart_may_have_its_supports_already(arguments):
+    from bearskin.check import advisories
+    from bearskin.emit import Deck
+    from bearskin.modules import ase, sofimsha
+
+    deck = Deck()
+    deck.block("SOFIMSHA").add(sofimsha.syst(**arguments))
+    deck.block("ASE").add(ase.lc(1))
+    assert advisories(deck) == []

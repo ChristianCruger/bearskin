@@ -336,7 +336,7 @@ def _section(value: Any) -> Any:
     write the material's number, which is some section's number too.
     """
     ref = getattr(value, "ref", value)
-    if isinstance(ref, Ref) and ref.kind != "section":
+    if isinstance(ref, (Ref, NamedRef, ActionRef)) and ref.kind != "section":
         raise TypeError(f"section takes a section, not {value!r}")
     return ref
 
