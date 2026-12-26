@@ -316,16 +316,15 @@ def check(deck: Deck, *, include_advisories: bool = False) -> list[Problem]:
     declared: dict[str, set[int]] = {}
     duplicates: list[Problem] = []
     enums: list[Problem] = []
-    shapes = _shapes(deck)
 
     # First pass: every number the deck brings into being, plus the check that
     # needs no knowledge of the rest of the deck.
-    for module, record, spec, source in _records(deck):
+    for (module, record, spec, source), shape in zip(_records(deck), _shapes(deck)):
         key = (module, record.name)
         enums.extend(_check_enums(module, record, spec, source))
         enums.extend(_check_units(module, record, spec, source))
         enums.extend(_check_lengths(module, record, spec, source))
-        if id(record) in shapes:
+        if shape:
             continue
         for space, number, defines in _declarations(key, record, spec):
             pool = declared.setdefault(space, set())
@@ -543,8 +542,9 @@ def _is_raw(record: Record) -> bool:
 def _unread_spaces(deck: Deck) -> set[str]:
     """The spaces a raw record declares in, whose numbers nothing here reads.
 
-    Only the names of the records in the text are looked at. An ``#include``
-    may declare anything its module can.
+    Only the names of the records in the text are looked at, so one ``STEE``
+    there settles every material. An ``#include`` may declare anything its
+    module can.
     """
     out: set[str] = set()
     for module, record, _, _ in _records(deck):
@@ -556,25 +556,23 @@ def _unread_spaces(deck: Deck) -> set[str]:
             for statement in line.split(";")
             if (words := statement.split())
         }
-        everything = any(name.startswith("#") for name in names)
+        everything = "#INCLUDE" in names
         for (owner, name), spaces in _SPACES.items():
             if owner == module and (everything or name in names):
                 out |= spaces
     return out
 
 
-def _shapes(deck: Deck) -> set[int]:
-    """The ``id`` of every ``PROF`` that is a shape of the ``SECT`` above it."""
-    out: set[int] = set()
+def _shapes(deck: Deck) -> Iterator[bool]:
+    """For each of :func:`_records`: is it a ``PROF`` in the ``SECT`` above it?"""
     for block in deck.programs:
-        inside = False
+        aqua, inside = block.module.upper() == "AQUA", False
         for node in block.body:
-            if not isinstance(node, Record) or block.module.upper() != "AQUA":
-                continue
-            if inside and node.name == "PROF":
-                out.add(id(node))
-            inside = node.name == "SECT" or (inside and node.name in _IN_SECT)
-    return out
+            if isinstance(node, Record):
+                yield inside and node.name == "PROF"
+                inside = aqua and (
+                    node.name == "SECT" or (inside and node.name in _IN_SECT)
+                )
 
 
 def report(problems: list[Problem]) -> str:

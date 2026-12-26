@@ -654,6 +654,14 @@ def test_a_shape_of_a_section_is_no_section(between):
     assert [p.kind for p in model.check()] == ([] if between else ["undefined"])
 
 
+def test_one_record_may_be_a_section_and_a_shape():
+    model = base_model()
+    profile = aqua.prof(no=9)
+    model.add("AQUA", profile, aqua.sect(8), profile)
+    model.line(model.point(20.0), model.point(30.0), section=9)
+    assert model.check() == []
+
+
 @pytest.mark.parametrize("material", [
     aqua.timb(7, Kw("GL"), 24), aqua.timb(no=7), aqua.maso(7), aqua.conc(7, Kw("C"), 30),
 ])
@@ -668,6 +676,7 @@ def test_a_material_is_known_by_its_first_value_too(material):
     ("ECHO FULL NO; stee 7 S 355", True),
     ("#include materials.dat", True),
     ("ECHO FULL NO", False),
+    ("#define SIZE 200", False),
 ])
 def test_a_number_that_raw_text_may_declare_is_left_to_sofistik(text, known):
     model = base_model()
