@@ -104,7 +104,7 @@ computed results with vendor examples and independent hand calculations.
 One reference deck is also checked byte for byte.
 [See what the tests cover](https://github.com/ChristianCruger/bearskin/blob/master/docs/verification.md).
 
-Version 0.2.0 supports Python 3.10 and later. The Layer 3 API may change
+Version 0.2.1 supports Python 3.10 and later. The Layer 3 API may change
 between minor versions. See the [changelog](https://github.com/ChristianCruger/bearskin/blob/master/CHANGELOG.md),
 [design rationale](https://github.com/ChristianCruger/bearskin/blob/master/concept.md) and [guide for coding agents](https://github.com/ChristianCruger/bearskin/blob/master/SKILL.md).
 

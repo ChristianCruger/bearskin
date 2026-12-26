@@ -7,6 +7,8 @@ version may change the layer-3 API.
 
 ## [Unreleased]
 
+## [0.2.1]
+
 ### Added
 
 - A complete run that succeeds leaves a `.cdb_stamp` beside the database, and
@@ -28,15 +30,15 @@ version may change the layer-3 API.
 - The `.dat` is written in UTF-8, so a title may hold any letter.
 - `result.database()` and `result.open()` warn with `StaleResults` after a run
   that failed or left the database alone, and when a later run has changed
-  it: it may hold the results of another run.
+  the database: it may hold the results of another run.
 - A database named more than once, by `cdb=` and `-cdb:` in `extra_args`, is
   refused. SOFiSTiK would take the first.
 
 ### Fixed
 
 - `result.cdb` and `result.database()` follow `cdb=`, and `-cdb:` in
-  `extra_args`. They named the database
-  called after the deck, and so could read the results of another run.
+  `extra_args`. They named the database called after the deck, and so could
+  read the results of another run.
 - A deck that cannot be encoded no longer empties the file it replaces.
 - `check()` leaves a number to SOFiSTiK when raw text declares objects of its
   kind, and reads `aqua.conc(1, ...)` as it does `aqua.conc(no=1, ...)`.
@@ -131,7 +133,8 @@ The first public release.
 - Over twenty-five example models. Most rebuild a SOFiSTiK example deck and
   are compared with it by results.
 
-[Unreleased]: https://github.com/ChristianCruger/bearskin/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/ChristianCruger/bearskin/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/ChristianCruger/bearskin/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/ChristianCruger/bearskin/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/ChristianCruger/bearskin/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/ChristianCruger/bearskin/releases/tag/v0.1.0

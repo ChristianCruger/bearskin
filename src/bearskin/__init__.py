@@ -17,7 +17,7 @@ from .run import Message, Result, SofistikError, SofistikNotFound, find_sofistik
 from .stamp import StaleResults
 from .values import Kw, Q, Raw, Str, Var, render_value
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 __all__ = [
     "Blank",
