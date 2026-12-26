@@ -123,7 +123,9 @@ SPS = """
 import pathlib, sys
 args = sys.argv[1:]
 if "-Q" not in args:
+    # SOFiSTiK 2026 and 2027: the first of several, without its folder.
     name = next((a[5:] for a in args if a.startswith("-cdb:")), args[-1])
+    name = pathlib.Path(name.strip('"')).name
     path = pathlib.Path(name).with_suffix(".cdb")
     path.write_bytes((path.read_bytes() if path.is_file() else b"") + b"results")
 """
@@ -241,7 +243,47 @@ def test_the_result_names_the_database_the_run_wrote(tmp_path, sps):
     assert sps().cdb == tmp_path / "out.cdb"
     assert sps(cdb="other.cdb").cdb == tmp_path / "other.cdb"
     assert sps(cdb="case_1.5").cdb == tmp_path / "case_1.cdb"
-    assert sps(extra_args=["-cdb:third.cdb"]).cdb == tmp_path / "third.cdb"
+
+
+@pytest.mark.parametrize(("argument", "name"), [
+    ("-cdb:third.cdb", "third"), ("-CDB:third", "third"), ("/cdb:third", "third"),
+    ("-cdb=third", "third"), ("-cdb:sub/third", "third"), (r"-cdb:sub\third", "third"),
+    ('-cdb:"the third.cdb"', "the third"), ("-cdb:", "out"),
+])
+def test_a_database_named_by_an_sps_argument_is_the_one_read(tmp_path, sps, argument, name):
+    """The database of the same name in the folder is not the one it writes."""
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "third.cdb").write_bytes(b"another run")
+    assert sps(extra_args=[argument]).cdb == tmp_path / f"{name}.cdb"
+    assert _state(tmp_path, name) == "current"
+
+
+def test_a_database_named_twice_is_refused(tmp_path, sps):
+    for arguments in ({"extra_args": ["-cdb:a", "-cdb:b"]},
+                      {"cdb": "a", "extra_args": ["-cdb:b"]}):
+        with pytest.raises(ValueError, match="more than once: a, b"):
+            sps(**arguments)
+    assert not list(tmp_path.glob("*.cdb"))
+
+
+def test_results_a_run_did_not_touch_come_with_a_warning(tmp_path, sps):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        sps().open(str)
+    with pytest.warns(stamp.StaleResults, match="did not change out.cdb"):
+        assert sps(extra_args=["-Q"]).open(str)
+
+
+@needs_sofistik
+def test_sofistik_writes_the_database_the_result_names(tmp_path):
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "other.cdb").write_bytes(b"another run")
+    dat = tmp_path / "out.dat"
+    dat.write_text("+PROG AQUA urs:1\nHEAD\nNORM EN 199X-200X\nCONC 1 C 30\nEND\n")
+    result = run(dat, extra_args=["-cdb:sub/other"])
+    assert result.ok, result.summary()
+    assert result.cdb == tmp_path / "other.cdb"
+    assert [path.name for path in tmp_path.glob("*.cdb")] == ["other.cdb"]
 
 
 @pytest.mark.parametrize("code", [0, 1])

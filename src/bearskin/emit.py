@@ -288,7 +288,7 @@ class Deck:
 
         SOFiSTiK 2026 and 2027 read UTF-8 without a byte order mark, so a
         title may hold any letter. The text is built and encoded before the
-        file is opened: a deck that cannot be written leaves the old one.
+        file is opened, so an error in either leaves the old file.
         """
         data = self.render(newline).encode(encoding)
         Path(path).write_bytes(data)

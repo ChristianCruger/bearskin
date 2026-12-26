@@ -26,14 +26,20 @@ version may change the layer-3 API.
 ### Changed
 
 - The `.dat` is written in UTF-8, so a title may hold any letter.
-- `result.database()` and `result.open()` warn with `StaleResults` after a
-  failed run, whose database may hold the results of an earlier one.
+- `result.database()` and `result.open()` warn with `StaleResults` after a run
+  that failed or left the database alone: it may hold the results of an
+  earlier one.
+- A database named more than once, by `cdb=` and `-cdb:` in `extra_args`, is
+  refused. SOFiSTiK would take the first.
 
 ### Fixed
 
-- `result.cdb` and `result.database()` follow `cdb=`. They named the database
+- `result.cdb` and `result.database()` follow `cdb=`, and `-cdb:` in
+  `extra_args`. They named the database
   called after the deck, and so could read the results of another run.
-- A deck that cannot be written no longer empties the file it replaces.
+- A deck that cannot be encoded no longer empties the file it replaces.
+- `check()` leaves a number to SOFiSTiK when raw text declares objects of its
+  kind, and reads `aqua.conc(1, ...)` as it does `aqua.conc(no=1, ...)`.
 - `check()` knows the sections `PROF`, `SCIT`, `SVAL`, `EDGB` and `CABL` and
   the materials `TIMB` and `MASO`. It called them undeclared and blocked the
   run.
