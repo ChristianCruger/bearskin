@@ -71,13 +71,25 @@ def test_real_bindings_are_no_longer_marked_as_stubs(install, out_dir):
     """The marker makes the test suite expect failures."""
     out_dir.mkdir()
     marker = out_dir / generator.STUB_MARKER
-    marker.write_text("")
-    (out_dir / "ase.py").write_text("")  # a stub that is not replaced yet
-    assert run("--install", str(install("mymod")), "mymod") == 0
-    assert marker.is_file()
-    (out_dir / "ase.py").unlink()
-    assert run("--install", str(install("mymod")), "mymod") == 0
+    marker.write_text("# stubs\nmymod\nase\n")
+    fake = str(install("mymod", "ase"))
+    assert run("--install", fake, "mymod") == 0  # one at a time
+    assert generator.stub_modules() == {"ase"}
+    assert run("--install", fake, "ase") == 0
     assert not marker.exists()
+
+
+def test_the_stub_tool_leaves_real_bindings_alone(install, out_dir, monkeypatch):
+    tool = load_tool()
+    monkeypatch.setattr(tool, "OUT_DIR", out_dir)
+    monkeypatch.setattr(tool, "MARKER", out_dir / generator.STUB_MARKER)
+    assert tool.install(force=False) == 0
+    assert generator.stub_modules() == set(tool.COMMANDS)
+    assert tool.install(force=False) == 0  # stubs may replace stubs
+    assert run("--install", str(install("ase")), "ase") == 0
+    assert tool.install(force=False) == 1  # and not a real module
+    assert tool.remove() == 0
+    assert {path.name for path in out_dir.iterdir()} == {"ase.py", "ase.pyi"}
 
 
 def test_a_named_module_that_is_absent_is_an_error(install, out_dir):

@@ -57,7 +57,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from bearskin.generate import OUT_DIR, STUB_MARKER, main as generate  # noqa: E402
+from bearskin.generate import (  # noqa: E402
+    OUT_DIR,
+    STUB_MARKER,
+    main as generate,
+    mark_stubs,
+    stub_modules,
+)
 
 #: Written beside the stubs so `remove` can tell them from the real thing.
 MARKER = OUT_DIR / STUB_MARKER
@@ -97,8 +103,8 @@ def write_err_files(directory: Path) -> None:
 
 
 def real_bindings_present() -> bool:
-    generated = [p for p in OUT_DIR.glob("*.py") if p.stem != "__init__"]
-    return bool(generated) and not MARKER.exists()
+    generated = {p.stem for p in OUT_DIR.glob("*.py")} - {"__init__"}
+    return bool(generated - stub_modules())
 
 
 def install(force: bool) -> int:
@@ -115,11 +121,7 @@ def install(force: bool) -> int:
     with tempfile.TemporaryDirectory() as tmp:
         write_err_files(Path(tmp))
         generate(["--install", tmp])
-    MARKER.write_text(
-        "Stub bindings, written by tools/stub_bindings.py. They validate no\n"
-        "parameter name. Run python -m bearskin.generate for the real ones.\n",
-        "utf-8",
-    )
+    mark_stubs(set(COMMANDS))
     print("\nSTUB bindings installed. They check the shape of a record, not")
     print("whether SOFiSTiK would accept it. python -m bearskin.generate")
     print("replaces them; python tools/stub_bindings.py remove deletes them.")
@@ -130,10 +132,10 @@ def remove() -> int:
     if not MARKER.exists():
         print("no stub bindings here; nothing removed.", file=sys.stderr)
         return 1
-    for path in [*OUT_DIR.glob("*.py"), *OUT_DIR.glob("*.pyi")]:
-        if path.stem != "__init__":
-            path.unlink()
-    MARKER.unlink()
+    for module in stub_modules():
+        for suffix in (".py", ".pyi"):
+            (OUT_DIR / f"{module}{suffix}").unlink(missing_ok=True)
+    mark_stubs(set())
     print("stub bindings removed.")
     return 0
 
