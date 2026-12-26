@@ -142,6 +142,9 @@ class Result:
     artifacts: dict[str, Path] = field(default_factory=dict)
     #: Whether the database is as it was before the run.
     unchanged: bool = False
+    #: The database as the run left it: what :func:`bearskin.stamp.identity`
+    #: gave, or None when that is not known.
+    written: tuple[int, int] | None = None
 
     @property
     def ok(self) -> bool:
@@ -184,8 +187,8 @@ class Result:
                 forces = db.beam_forces(case=dead)
 
         Warns with :class:`~bearskin.stamp.StaleResults` when the run failed
-        or left the database alone: SOFiSTiK leaves in it whatever an earlier
-        run stored.
+        or left the database alone, because SOFiSTiK leaves in it whatever an
+        earlier run stored, and when a later run has changed it since.
         """
         from .cdb import CdbError, Database
 
@@ -195,16 +198,18 @@ class Result:
         return Database(self.cdb, install=install)
 
     def _warn_if_old(self) -> None:
-        if self.cdb is None or (self.ok and not self.unchanged):
+        if self.cdb is None:
             return
-        what = (
-            f"failed, so {self.cdb.name} may hold" if not self.ok
-            else f"did not change {self.cdb.name}, which holds"
-        )
-        warnings.warn(
-            f"the run of {self.dat.name} {what} results of an earlier run",
-            stamp.StaleResults, stacklevel=3,
-        )
+        run, cdb = f"the run of {self.dat.name}", self.cdb.name
+        if self.written is not None and stamp.identity(self.cdb) != self.written:
+            text = f"{cdb} has changed since {run}"
+        elif not self.ok:
+            text = f"{run} failed, so {cdb} may hold results of an earlier run"
+        elif self.unchanged:
+            text = f"{run} did not change {cdb}, which holds results of an earlier run"
+        else:
+            return
+        warnings.warn(text, stamp.StaleResults, stacklevel=3)
 
     @property
     def listing(self) -> Path | None:
@@ -244,8 +249,8 @@ class Result:
                 forces = cdb.get_beam_sections()
 
         bearskin knows nothing about the reader, so a private one plugs in
-        without bearskin depending on it. Warns about the results of an
-        earlier run, as :meth:`database` does.
+        without bearskin depending on it. Warns about the results of
+        another run, as :meth:`database` does.
         """
         if self.cdb is None:
             detail = "" if self.ok else f"; the run failed:\n{self.summary()}"
@@ -442,6 +447,7 @@ class Running:
         self._database = database
         self._script = script
         self._before = before
+        self._result: Result | None = None
 
     def cancel(self) -> None:
         """Stop the run, and every program block it started.
@@ -465,8 +471,10 @@ class Running:
 
         After ``timeout`` seconds the run is cancelled and
         :class:`subprocess.TimeoutExpired` raised, as :func:`subprocess.run`
-        does.
+        does. Waiting again gives the same result.
         """
+        if self._result is not None:
+            return self._result
         try:
             out, err = self.process.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
@@ -486,11 +494,9 @@ class Running:
         artifacts = {name: dat.with_suffix(suffix) for name, suffix in ARTIFACTS.items()}
         if self._database is not None:  # cdb= may have named another
             artifacts["cdb"] = self._database
-        written = artifacts["cdb"]
+        written = stamp.identity(artifacts["cdb"])
         # sps can end well and leave the database alone, by an option.
-        unchanged = (
-            self._before is not None and stamp.identity(written) == self._before
-        )
+        unchanged = self._before is not None and written == self._before
         result = Result(
             dat=dat,
             returncode=self.process.returncode,
@@ -498,11 +504,13 @@ class Running:
             messages=messages,
             artifacts={name: path for name, path in artifacts.items() if path.is_file()},
             unchanged=unchanged,
+            written=written,
         )
+        self._result = result
         database = self._database
         if (result.ok and not self.cancelled and self._deck is not None
                 and database is not None and not unchanged
-                and stamp.identity(database) is not None):
+                and written is not None):
             try:
                 stamp.write(self._deck, database, self._script)
             except OSError as error:

@@ -27,8 +27,8 @@ version may change the layer-3 API.
 
 - The `.dat` is written in UTF-8, so a title may hold any letter.
 - `result.database()` and `result.open()` warn with `StaleResults` after a run
-  that failed or left the database alone: it may hold the results of an
-  earlier one.
+  that failed or left the database alone, and when a later run has changed
+  it: it may hold the results of another run.
 - A database named more than once, by `cdb=` and `-cdb:` in `extra_args`, is
   refused. SOFiSTiK would take the first.
 

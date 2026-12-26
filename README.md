@@ -453,7 +453,8 @@ result.raise_for_status()      # or pass check=True to run()
 ```
 
 A run that fails, or leaves the database alone, leaves in it what an earlier
-run stored, so `result.database()` then warns with `StaleResults`.
+run stored, so `result.database()` then warns with `StaleResults`. It does so
+too when a later run has changed the database.
 
 `run()` executes in the `.dat` file's directory, because that is where SOFiSTiK
 writes its output: `.cdb`, `.lst` (report), `.prt` (protocol), `.plb` (plots)

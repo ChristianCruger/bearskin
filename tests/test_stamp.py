@@ -274,6 +274,29 @@ def test_results_a_run_did_not_touch_come_with_a_warning(tmp_path, sps):
         assert sps(extra_args=["-Q"]).open(str)
 
 
+def test_a_result_warns_when_a_later_run_has_replaced_it(tmp_path, sps):
+    first = sps()
+    second = sps()
+    with pytest.warns(stamp.StaleResults, match="has changed since the run"):
+        first.open(str)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        second.open(str)
+        second.open(str)
+
+
+def test_waiting_again_does_not_stamp_the_results_of_a_later_run(tmp_path):
+    dat = tmp_path / "out.dat"
+    dat.write_text("")
+    cdb = dat.with_suffix(".cdb")
+    cdb.write_bytes(b"results")
+    running = _finished(0, dat, "digest")
+    result = running.wait()
+    cdb.write_bytes(b"another run")
+    assert running.wait() is result
+    assert stamp.compare("digest", cdb).state == "unknown"
+
+
 @needs_sofistik
 def test_sofistik_writes_the_database_the_result_names(tmp_path):
     (tmp_path / "sub").mkdir()
