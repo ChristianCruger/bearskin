@@ -1961,3 +1961,26 @@ so the review is complete.
 `bearskin.profiles` has the nominal dimensions of EN 10365, for the viewer.
 They are typed, not read from SOFiSTiK, and a test compares the area, the
 inertias and the centroid of every size with AQUA's.
+
+### 16 (steel). Welded plate girders
+
+`model.plate_girder()` writes `PLAT` and `WELD`. One girder (1200 mm high, web
+12, flanges 300x20 and 400x30) was given to AQUA 2027 in seven ways:
+
+- **Plates are joined at their ends only.** A web that meets the middle of a
+  one-piece flange is not connected, with or without a weld: `Az` was
+  1140 cm2 and not 137, the run succeeded, and warning 221 was the only sign.
+  So is a clear web without a `WELD`. Each flange is therefore two plates.
+- **A web drawn to the middle of the flanges counts twice** where it overlaps
+  them: 0.9 % on the area, 1.3 % on `Iy`. The web is its clear height, and the
+  welds bridge the half flanges.
+- **`WELD T` is the whole throat**, 2 a for a pair of fillets. AQB's stress in
+  both welds is then V S / (I 2a).
+- **A web more than 1.25 times as thick as its welds loses its c/t check**
+  (warnings 344 and 345), and AQB classes the girder by its flanges: class 1 for
+  a web of class 4. `FIXB` and `FIXE` say where the clear web begins, and it is
+  checked.
+- **A plate named `T` unquoted is an error** (12108): it is also an item.
+- AQUA picks the buckling curves b and c, those of a welded I-section.
+
+`tests/test_plate_girder.py` holds the girder against a hand calculation.

@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     )
     from ..values import Keyword, Number
     from .handles import MaterialRef, SectionRef
-    from .materials import PolygonSection, ProfileSection, Section
+    from .materials import PlateGirder, PolygonSection, ProfileSection, Section
 
 
 # --------------------------------------------------------------------------
@@ -1088,7 +1088,7 @@ class Structure(ModelCore):
         start: PointRef,
         end: PointRef,
         *,
-        section: "Section | PolygonSection | ProfileSection | SectionRef | int | None" = None,
+        section: "Section | PolygonSection | ProfileSection | PlateGirder | SectionRef | int | None" = None,
         group: int | GroupRef | None = None,
         fix: Support | None = None,
         release_start: Release | None = None,
@@ -1205,7 +1205,7 @@ class Structure(ModelCore):
         points: Sequence[PointRef],
         *,
         closed: bool = False,
-        section: "Section | PolygonSection | ProfileSection | SectionRef | int | None" = None,
+        section: "Section | PolygonSection | ProfileSection | PlateGirder | SectionRef | int | None" = None,
         group: int | GroupRef | None = None,
         fix: Support | None = None,
         divisions: int | None = None,

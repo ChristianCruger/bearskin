@@ -53,7 +53,7 @@ if TYPE_CHECKING:
     )
     from ..values import Number
     from .handles import BoundingBox, MaterialRef, SectionRef
-    from .materials import PolygonSection, ProfileSection, Section
+    from .materials import PlateGirder, PolygonSection, ProfileSection, Section
 
 
 # --------------------------------------------------------------------------
@@ -917,7 +917,7 @@ class Elements(ModelCore):
         start: NodeRef,
         end: NodeRef,
         *,
-        section: "Section | PolygonSection | ProfileSection | SectionRef | int | None" = None,
+        section: "Section | PolygonSection | ProfileSection | PlateGirder | SectionRef | int | None" = None,
         divisions: int | None = None,
         hinge_start: Release | None = None,
         hinge_end: Release | None = None,

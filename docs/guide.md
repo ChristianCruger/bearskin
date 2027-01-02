@@ -99,6 +99,7 @@ python -m bearskin.view my_model.py --summary # headless geometry, load, and che
 - `model.section(...)` — rectangular / T-beam section (`SREC`) with `RebarLayer`
 - `model.polygon_section(...)` — general / hollow / varying master section (`SECT`, `POLY`, `VERT`, `CIRC`, `SectionVariable`, `ShearCut`, `LineBars`, `CircleBars`, `PerimeterBars`, `Bar`, `NonEffective`). `later_parts=[SectionPart(stage, outline, material)]` casts the rest of the section later (`CS`): a flange on a web, a slab on a precast girder. It stays one beam element; `stages.groups(in_situ=...)` puts the wet weight on the earlier part. See `examples/composite_beam.py`
 - `model.profile_section("HEA 200", material=s355)` — rolled steel shape or tube by its designation (`PROF`): `"UPE 200"`, `"L 100x50x8"`, `"RHS 200x100x10"`, `"CHS 1500x30"`. `origin="top"` hangs it under its axis; the default is the centroid
+- `model.plate_girder(height=1200, web=12, top_flange=(300, 20), bottom_flange=(400, 30), weld=5, material=s355)` — welded I-girder (`SECT`, `PLAT`, `WELD`). `weld` is the throat of one fillet, and `None` a full penetration weld; AQB prints the weld stresses. `origin=` as above
 - Circular concrete and other sections have no method: write the record with `model.add("AQUA", aqua.scit(pile, d=900, mno=c30, mrf=b500))`, where `pile = SectionRef(model.ids.take("section"))`, and pass `section=pile` to `model.line`
 
 ### Structural geometry (`SOFiMSHC`)

@@ -192,6 +192,119 @@ class ProfileSection:
         )]
 
 
+GirderOrigin = Literal["centroid", "top", "bottom"]
+
+
+@dataclass
+class PlateGirder:
+    """A welded I-girder: ``PLAT`` and ``WELD`` in a ``SECT``.
+
+    The same kind of handle as :class:`Section`. All sizes are millimetres.
+    See :meth:`Model.plate_girder`.
+    """
+
+    ref: SectionRef
+    height: float
+    web: float
+    top_flange: tuple[float, float]  # width, thickness
+    bottom_flange: tuple[float, float]
+    material: MaterialRef
+    weld: float | None = None  # throat of one fillet; None is full penetration
+    origin: GirderOrigin = "centroid"
+    extra: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        flanges = (self.top_flange, self.bottom_flange)
+        if any(len(flange) != 2 for flange in flanges):
+            raise ValueError("a flange is (width, thickness), in millimetres")
+        sizes = [self.height, self.web, *self.top_flange, *self.bottom_flange]
+        if self.weld is not None:
+            sizes.append(self.weld)
+        if not all(0 < size < math.inf for size in sizes):
+            raise ValueError("every size of a plate girder is more than 0 mm; "
+                             "weld=None is a full penetration weld")
+        clear = self.height - self.top_flange[1] - self.bottom_flange[1]
+        if clear <= 0:
+            raise ValueError(
+                f"the flanges, {self.top_flange[1]} and {self.bottom_flange[1]} mm thick, "
+                f"leave no web in a height of {self.height} mm; a flange is (width, thickness)"
+            )
+        for width, _ in flanges:
+            if width < self.web:
+                raise ValueError(
+                    f"a flange {width} mm wide is narrower than the web of {self.web} mm")
+            if 2 * self.leg > width - self.web:
+                raise ValueError(
+                    f"a weld of {self.weld} mm is {self.leg:.1f} mm wide, and does not fit "
+                    f"on a flange {width} mm wide beside the web")
+        if 2 * self.leg >= clear:
+            raise ValueError(
+                f"welds of {self.weld} mm meet on a web {clear} mm high")
+        if self.origin not in ("centroid", "top", "bottom"):
+            raise ValueError(
+                f"origin is 'centroid', 'top' or 'bottom', not {self.origin!r}")
+
+    @property
+    def no(self) -> int:
+        return self.ref.no
+
+    def render(self) -> str:
+        return str(self.ref.no)
+
+    def __int__(self) -> int:
+        return self.ref.no
+
+    @property
+    def leg(self) -> float:
+        """How far a fillet reaches along the web and the flange, in millimetres."""
+        return 0.0 if self.weld is None else self.weld * math.sqrt(2)
+
+    @property
+    def centroid(self) -> float:
+        """The centroid's distance below the top of the girder, in millimetres."""
+        (top, t_top), (bottom, t_bottom) = self.top_flange, self.bottom_flange
+        web = self.height - t_top - t_bottom
+        plates = [(top * t_top, t_top / 2), (self.web * web, t_top + web / 2),
+                  (bottom * t_bottom, self.height - t_bottom / 2)]
+        return sum(area * z for area, z in plates) / sum(area for area, _ in plates)
+
+    def nodes(self) -> list[Node]:
+        # AQUA joins plates only where their ends meet. So a flange is two
+        # plates that end over the web, and a weld spans from its middle to
+        # the end of the web. A web drawn to the middle of the flanges would
+        # count its last stretch twice.
+        zero = {"centroid": self.centroid, "top": 0, "bottom": self.height}[self.origin]
+        (top, t_top), (bottom, t_bottom) = self.top_flange, self.bottom_flange
+
+        def z(depth: float) -> float:
+            return round(depth - zero, 3)
+
+        upper, lower = z(t_top / 2), z(self.height - t_bottom / 2)
+        web_top, web_end = z(t_top), z(self.height - t_bottom)
+        throat = self.web if self.weld is None else 2 * self.weld
+        # Where the clear web begins. Left to itself AQUA gives up the c/t
+        # check of a web much thicker than its welds, with a warning alone.
+        toe = 0 if self.weld is None else round(self.leg, 2)
+
+        def plate(no: str, ya: float, za: float, ye: float, ze: float, t: float,
+                  **more: Any) -> Node:
+            return aqua.plat(no=Kw(no), yb=ya, zb=za, ye=ye, ze=ze, t=t, **more, _indent=1)
+
+        def seam(no: str, za: float, ze: float) -> Node:
+            return aqua.weld(no=Kw(no), yb=0, zb=za, ye=0, ze=ze, t=throat, _indent=1)
+
+        return [
+            aqua.sect(no=self.ref, mno=self.material, **self.extra),
+            plate("T1", -top / 2, upper, 0, upper, t_top),
+            plate("T2", 0, upper, top / 2, upper, t_top),
+            plate("W", 0, web_top, 0, web_end, self.web, fixb=toe, fixe=toe),
+            plate("B1", -bottom / 2, lower, 0, lower, t_bottom),
+            plate("B2", 0, lower, bottom / 2, lower, t_bottom),
+            seam("V1", upper, web_top),
+            seam("V2", web_end, lower),
+        ]
+
+
 @dataclass(frozen=True)
 class Lade:
     """The elasto-plastic law of Lade, for concrete and rock in solids: ``NMAT LADE``.
@@ -2185,6 +2298,68 @@ class Materials(ModelCore):
         )
         self.add("AQUA", section, group="section", caption=caption)
         return section
+
+    def plate_girder(
+        self,
+        *,
+        height: float,
+        web: float,
+        top_flange: tuple[float, float],
+        bottom_flange: tuple[float, float] | None = None,
+        material: MaterialRef,
+        weld: float | None = None,
+        origin: GirderOrigin = "centroid",
+        no: int | None = None,
+        caption: str | None = "Cross Section",
+        **extra: Any,
+    ) -> PlateGirder:
+        """Define a welded I-girder from its plates: ``SECT``, ``PLAT``, ``WELD``.
+
+        height, web
+            The overall height and the thickness of the web, in millimetres::
+
+                model.plate_girder(height=1200, web=12, top_flange=(300, 20),
+                                   bottom_flange=(400, 30), weld=5, material=s355)
+
+        top_flange, bottom_flange
+            Width and thickness, in millimetres. The bottom flange is as the
+            top one by default.
+        weld (``WELD T``)
+            The throat (a) of one fillet, in millimetres. There is one on each
+            side of the web, at both flanges, and AQB prints the shear stress
+            of each pair over 2 a. ``None`` is a full penetration weld, as
+            thick as the web.
+        origin
+            What lies on the section's origin, which a structural line carries
+            on its axis: the ``"centroid"``, or the middle of the ``"top"`` or
+            the ``"bottom"`` edge.
+
+        The section is thin-walled: each plate has its stresses along its
+        middle line. AQUA finds the class (c/t) of the plates, with the web
+        clear between the welds. Stiffeners and shear buckling are not in it.
+
+        extra goes to ``SECT``, such as the buckling curves ``bcy=`` and
+        ``bcz=``, which AQUA otherwise picks for a welded section. ``ym=``,
+        ``zm=`` and ``alph=`` move and turn the girder from its origin, and the
+        viewer then does not draw it.
+
+        For another shape, write the plates with
+        ``model.add("AQUA", aqua.sect(...), aqua.plat(...), ...)``, and **end
+        each plate where another begins**. AQUA does not join a web to the
+        middle of a plate, and then has a far too large shear area, with no
+        more than warning 221.
+
+        Manual: ``aqua_1.pdf`` 3.36, 3.44 and 3.45.
+        """
+        girder = PlateGirder(
+            SectionRef(0), height, web, top_flange,
+            top_flange if bottom_flange is None else bottom_flange,
+            material, weld=weld, origin=origin, extra=extra,
+        )
+        # Once the sizes are known to be good, so that an error takes no number.
+        girder.ref = SectionRef(self.ids.take("section", no))
+        self.add("AQUA", girder, group="section", caption=caption)
+        return girder
 
     def polygon_section(
         self,
