@@ -71,6 +71,13 @@ def test_a_full_penetration_weld_is_as_thick_as_the_web():
     ({"weld": 0}, "more than 0"),
     ({"top_flange": (20, 1200)}, "leave no web"),
     ({"origin": "middle"}, "origin is"),
+    ({"web": float("inf")}, "more than 0"),
+    ({"web": float("nan")}, "more than 0"),
+    ({"top_flange": (300, 20, 4)}, "is \\(width, thickness\\)"),
+    ({"web": 350}, "narrower than the web"),
+    ({"bottom_flange": (10, 30)}, "narrower than the web"),
+    ({"top_flange": (24, 20), "weld": 5}, "does not fit"),
+    ({"height": 60, "weld": 5}, "meet on a web"),
 ])
 def test_a_wrong_size_raises_and_takes_no_number(wrong, match):
     model, steel = _model()
@@ -106,6 +113,9 @@ def test_plates_of_other_shapes():
         stacked([flange, (-50, -40, 10, 100), (40, 50, 10, 100)])
     with pytest.raises(Unresolved, match="gap"):
         stacked([flange, (-5, 5, 12, 100)])
+    for beside in ((60, 70, 10, 100), (50, 60, 10, 100)):  # apart, and at a corner
+        with pytest.raises(Unresolved, match="do not touch"):
+            stacked([flange, beside])
 
 
 @pytest.mark.parametrize("more, said", [

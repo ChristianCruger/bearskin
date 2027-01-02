@@ -214,17 +214,32 @@ class PlateGirder:
     extra: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
+        flanges = (self.top_flange, self.bottom_flange)
+        if any(len(flange) != 2 for flange in flanges):
+            raise ValueError("a flange is (width, thickness), in millimetres")
         sizes = [self.height, self.web, *self.top_flange, *self.bottom_flange]
         if self.weld is not None:
             sizes.append(self.weld)
-        if not all(size > 0 for size in sizes):
+        if not all(0 < size < math.inf for size in sizes):
             raise ValueError("every size of a plate girder is more than 0 mm; "
                              "weld=None is a full penetration weld")
-        if self.top_flange[1] + self.bottom_flange[1] >= self.height:
+        clear = self.height - self.top_flange[1] - self.bottom_flange[1]
+        if clear <= 0:
             raise ValueError(
                 f"the flanges, {self.top_flange[1]} and {self.bottom_flange[1]} mm thick, "
                 f"leave no web in a height of {self.height} mm; a flange is (width, thickness)"
             )
+        for width, _ in flanges:
+            if width < self.web:
+                raise ValueError(
+                    f"a flange {width} mm wide is narrower than the web of {self.web} mm")
+            if 2 * self.leg > width - self.web:
+                raise ValueError(
+                    f"a weld of {self.weld} mm is {self.leg:.1f} mm wide, and does not fit "
+                    f"on a flange {width} mm wide beside the web")
+        if 2 * self.leg >= clear:
+            raise ValueError(
+                f"welds of {self.weld} mm meet on a web {clear} mm high")
         if self.origin not in ("centroid", "top", "bottom"):
             raise ValueError(
                 f"origin is 'centroid', 'top' or 'bottom', not {self.origin!r}")
@@ -238,6 +253,11 @@ class PlateGirder:
 
     def __int__(self) -> int:
         return self.ref.no
+
+    @property
+    def leg(self) -> float:
+        """How far a fillet reaches along the web and the flange, in millimetres."""
+        return 0.0 if self.weld is None else self.weld * math.sqrt(2)
 
     @property
     def centroid(self) -> float:
@@ -264,7 +284,7 @@ class PlateGirder:
         throat = self.web if self.weld is None else 2 * self.weld
         # Where the clear web begins. Left to itself AQUA gives up the c/t
         # check of a web much thicker than its welds, with a warning alone.
-        toe = 0 if self.weld is None else round(self.weld * math.sqrt(2), 2)
+        toe = 0 if self.weld is None else round(self.leg, 2)
 
         def plate(no: str, ya: float, za: float, ye: float, ze: float, t: float,
                   **more: Any) -> Node:
@@ -2319,7 +2339,9 @@ class Materials(ModelCore):
         clear between the welds. Stiffeners and shear buckling are not in it.
 
         extra goes to ``SECT``, such as the buckling curves ``bcy=`` and
-        ``bcz=``, which AQUA otherwise picks for a welded section.
+        ``bcz=``, which AQUA otherwise picks for a welded section. ``ym=``,
+        ``zm=`` and ``alph=`` move and turn the girder from its origin, and the
+        viewer then does not draw it.
 
         For another shape, write the plates with
         ``model.add("AQUA", aqua.sect(...), aqua.plat(...), ...)``, and **end

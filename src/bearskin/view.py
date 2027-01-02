@@ -2911,8 +2911,8 @@ PLATE_PLACING = ("R", "PHI", "REFA", "RFDA", "RFSA", "REFE", "RFDE", "RFSE")
 def stacked(plates: list[tuple[float, float, float, float]]) -> list[tuple[float, float]]:
     """The one outline round rectangles of y and z that stand on each other.
 
-    Each level has to be in one piece, as in an I, a T or a flat. A box is not,
-    and raises.
+    Each level has to be in one piece and stand on the one before, as in an
+    I, a T or a flat. A box does not, and raises.
     """
     levels: list[float] = []
     for level in sorted(z for _, _, a, b in plates for z in (a, b)):
@@ -2930,6 +2930,8 @@ def stacked(plates: list[tuple[float, float, float, float]]) -> list[tuple[float
             if a > end + 1e-3:
                 raise Unresolved("plates side by side")
             end = max(end, b)
+        if right and min(end, right[-1][0]) - max(start, left[-1][0]) < 1e-3:
+            raise Unresolved("plates that do not touch")
         for side, y in ((right, end), (left, start)):
             if side and abs(side[-1][0] - y) < 1e-6:
                 side[-1] = (y, bottom)
