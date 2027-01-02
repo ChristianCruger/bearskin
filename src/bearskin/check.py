@@ -124,7 +124,7 @@ ALSO_DECLARES: dict[tuple[str, str], dict[str, str]] = {
 #: after them is one of its shapes. Each was run in SOFiSTiK 2027. After any
 #: other record the check takes a ``PROF`` for a section of its own.
 _IN_SECT = frozenset(
-    {"POLY", "VERT", "PROF", "LRF", "RF", "CURF", "CUT", "SV", "ECHO"}
+    {"CS", "POLY", "VERT", "PROF", "LRF", "RF", "CURF", "CUT", "SV", "ECHO"}
 )
 
 #: Where CSM stores construction stage n: its total state from

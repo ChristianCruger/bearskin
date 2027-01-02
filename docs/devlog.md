@@ -1935,3 +1935,29 @@ themselves.
 Millimetres for sections and thicknesses, metres for positions, and
 `section.height / 1000` at the call site. Items 3 and 8 cover it; listed here
 so the review is complete.
+
+### 16 (steel). Rolled profiles
+
+`model.profile_section("HEA 200", material=s355)` writes `PROF`. What AQUA
+2027 was measured to do:
+
+- **Its default origin is not the centroid** of a channel, an angle or a tee,
+  and nothing warns: `UPE 200` is 25.6 mm off the axis and `L 100 10` 28.2 mm.
+  So layer 3 writes `REF C` unless told otherwise, as the manual advises for
+  centric beams and as `section()` has it. On an `HEA` it changes nothing.
+- **A `PROF` after a `SECT` joins it**, whatever its number: an `HEA 200`
+  after a polygon section was added to the polygon, section 2 never existed,
+  and the run succeeded. So `profile_section()` opens a `SECT` of its own,
+  which changes none of the computed properties.
+- **`REF Z-` is the middle of the upper edge, not of the box**: on an angle,
+  the end of the standing leg.
+- **A tube needs no table.** `CHS 1500 30` and `RHS 123 77 9` have the area
+  of their dimensions. Adding `VD 1500 VT 30` to that `CHS` is an error
+  (10474, a dimension of 99999 mm).
+- **`SH` still works, with a warning** (209): `RHS` replaces it.
+- **`SCIT` is not for steel** (`aqua_1.pdf` 3.34), though shipped decks use
+  it so.
+
+`bearskin.profiles` has the nominal dimensions of EN 10365, for the viewer.
+They are typed, not read from SOFiSTiK, and a test compares the area, the
+inertias and the centroid of every size with AQUA's.

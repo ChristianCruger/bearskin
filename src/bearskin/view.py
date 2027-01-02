@@ -82,6 +82,7 @@ from .check import _params, _spec, advisories, check
 from .duct import Fix, Polygon, Reference, Spline, Unplaced, polygon, spline
 from .outline import MILLIMETRES, Expression, Outline, Row, Shape, Spot, Unresolved, Variation
 from .outline import Circle as OutlineCircle
+from .profiles import profile as rolled_shape
 from .cli import resolve
 from .emit import Deck, Record
 from .run import SofistikNotFound, start
@@ -118,15 +119,18 @@ SETTINGS = frozenset({"HEAD", "CTRL", "ECHO", "END", "PAGE", "UNIT", "NORM", "AC
 
 #: The AQUA records that shape a section's outline. The rest of a section --
 #: materials, bars, cuts, non-effective zones -- has no outline to draw.
-SECTION_RECORDS = frozenset({"SREC", "SECT", "CS", "TVAR", "SPT", "POLY", "VERT", "CIRC"})
+SECTION_RECORDS = frozenset({"SREC", "SECT", "CS", "TVAR", "SPT", "POLY", "VERT", "CIRC",
+                             "PROF"})
 
 #: AQUA records that start a different kind of section (not outlined here),
 #: ending any ``SECT`` currently being read.
-OTHER_SECTIONS = frozenset({"SCIT", "TUBE", "PROF", "SPRO", "SVAR", "QNR", "SCAB", "CABL", "SBOX"})
+OTHER_SECTIONS = frozenset({"SCIT", "TUBE", "SPRO", "SVAR", "QNR", "SCAB", "CABL", "SBOX",
+                            "SVAL", "EDGB", "SCIR"})
 
 #: AQUA records that end any ``SECT`` currently being read without starting a
 #: new section.
-SECTION_ENDS = frozenset({"INTE", "MAT", "CONC", "STEE", "BMAT", "TIMB", "BORE", "NMAT"})
+SECTION_ENDS = frozenset({"INTE", "MAT", "CONC", "STEE", "BMAT", "TIMB", "BORE", "NMAT",
+                          "MATE", "MASO"})
 
 #: Where ``SREC REF`` puts the origin: how far to the right in half widths,
 #: and at which height: the top, the middle of the plate, of the section, or
@@ -836,6 +840,8 @@ class _Walk:
         #: the polygon its VERT records extend.
         self.sections: dict[int, list[tuple[int, Shape]]] = {}
         self.section: int | None = None
+        #: Whether a SECT is open, so that a PROF is one of its shapes.
+        self.in_sect = False
         self.section_stage = 1
         self.shape: Shape | None = None
         self.polygon: list[Spot] | None = None
@@ -1258,6 +1264,7 @@ class _Walk:
 
     def _end_section(self) -> None:
         self.section = None
+        self.in_sect = False
         self.section_stage = 1
         self.polygon = None
         self.shape = None
@@ -1312,7 +1319,9 @@ class _Walk:
         self.shape = None  # the record is the whole section
 
     def _section_sect(self, params: dict[str | None, Any]) -> None:
-        if self._begin_section(params) is None:
+        begun = self._begin_section(params)
+        self.in_sect = True  # also when its number is not known
+        if begun is None:
             return
         if any(params.get(key) is not None for key in ("ALPH", "YM", "ZM")):
             raise Unresolved("a SECT turned or moved as a whole")
@@ -1381,6 +1390,53 @@ class _Walk:
             _spot(params), _section_number(params.get("R")),
             None if refr is None else _identifier(refr),
         ))
+
+    def _section_prof(self, params: dict[str | None, Any]) -> None:
+        """A rolled shape: a section of its own, or the first of its SECT."""
+        if self.in_sect:
+            if self.shape is None:
+                return  # the section is given up already
+            if self.shape.outer or self.shape.holes or self.shape.circles:
+                raise Unresolved("a PROF beside another shape")
+            shape: Shape | None = self.shape
+            assert self.section is not None
+            self.sections[self.section] = [(self.section_stage, self.shape)]
+        else:
+            shape = self._begin_section(params)
+        if shape is None:
+            return
+        sizes = [params[key] for key in ("Z1", "Z2", "Z3") if params.get(key) is not None]
+        numbers = [_number(size) for size in sizes]
+        named = [_text(size) if number is None else number
+                 for size, number in zip(sizes, numbers)]
+        kind = _text(params.get("TYPE", ""))
+        known = rolled_shape(kind, *named)
+        name = " ".join([kind, *(f"{x:g}" if isinstance(x, float) else x for x in named)])
+        if known is None:
+            raise Unresolved(f"the dimensions of {name} are not in bearskin")
+        if any(params.get(key) is not None for key in PROFILE_CHANGES) or (
+                _text(params.get("DTYP", "S")).upper() not in ("S", "T")) or any(
+                params.get(key) is not None and _number(params[key]) != 0
+                for key in ("ALPH", "YM", "ZM", "MATI")):
+            raise Unresolved(f"{name} turned, moved, filled or changed")
+        outer = [Spot(y, z, radius=r or None) for y, z, r in known.outer]
+        hole = [Spot(y, z, radius=r or None) for y, z, r in known.hole]
+        ref = _text(params.get("REF", "")).upper()
+        if not ref:
+            y0, z0 = known.origin
+        elif ref == "C" or (known.symmetric and ref in ("SC", "M")):
+            y0, z0 = Shape(outer=outer, holes=[hole] if hole else []).at().centroid
+        elif ref in ("Z-", "Z+"):
+            z0 = (min if ref == "Z-" else max)(z for _, z, _ in known.outer)
+            edge = [y for y, z, _ in known.outer if abs(z - z0) < 1e-6]
+            y0 = (min(edge) + max(edge)) / 2
+        else:
+            raise Unresolved(f"{name} with REF {ref}")
+        shape.outer.extend(replace(spot, y=spot.y - y0, z=spot.z - z0) for spot in outer)
+        if hole:
+            shape.holes.append([replace(s, y=s.y - y0, z=s.z - z0) for s in hole])
+        if not self.in_sect:
+            self.shape = None  # the record is the whole section
 
     def _section_unread(self, why: str) -> None:
         """Give up on the outline of the current section."""
@@ -2810,6 +2866,10 @@ def _radius(value: Any) -> float | None:
 
 #: Sides of the polygon a circular hole is drawn as.
 CIRCLE_SIDES = 24
+
+#: PROF parameters that give it another shape or place than its designation.
+PROFILE_CHANGES = ("VD", "VB", "VS", "VT", "VR1", "VR2", "VB2", "VT2",
+                   "SYM", "REFP", "REFD", "REFS", "REFR")
 
 
 def _draw_sections(walk: "_Walk") -> None:
