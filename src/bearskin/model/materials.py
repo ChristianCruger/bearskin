@@ -106,7 +106,8 @@ class Section:
 _PROFILE = re.compile(r"([A-Za-z][A-Za-z_]*)\s*(\d.*)")
 #: The separator between two sizes, as in ``100x50``.
 _TIMES = re.compile(r"(?<=\d)\s*[xX×]\s*(?=\d)")
-_IDENTIFIER = re.compile(r"(\d+(?:\.\d+)?)|[A-Za-z]+")
+#: A size or a word such as ``M``, but not a separator left over, as in ``100x``.
+_IDENTIFIER = re.compile(r"\d+(?:\.\d+)?|(?![xX]$)[A-Za-z]+")
 
 
 def _profile_designation(profile: str) -> dict[str, Any]:
@@ -165,10 +166,15 @@ class ProfileSection:
         sizes = [size.text if isinstance(size, Kw) else size
                  for size in _profile_designation(self.profile).values()]
         shape = rolled_shape(*sizes)
-        changed = any(
-            key.startswith("v") or key in ("alph", "sym")
-            or (key == "dtyp" and getattr(value, "text", value) not in ("S", "T"))
-            for key, value in self.extra.items() if value is not None
+        # Layer 2 takes a parameter name in either case, so this does too.
+        extra = {key.lower(): value for key, value in self.extra.items()
+                 if value is not None}
+        kind = extra.get("dtyp", "S")
+        changed = (
+            any(key.startswith("v") or key in ("sym", "refd", "refs", "refr")
+                for key in extra)
+            or extra.get("alph", 0) != 0
+            or str(getattr(kind, "text", kind)).upper() not in ("S", "T")
         )
         if shape is None or changed:
             raise ValueError(
@@ -2172,9 +2178,10 @@ class Materials(ModelCore):
         Manual: ``aqua_1.pdf`` 3.46.
         """
         _profile_designation(profile)  # before a number is taken
+        ref = profile_origin(origin)
         section = ProfileSection(
             SectionRef(self.ids.take("section", no)), profile, material,
-            origin=profile_origin(origin), extra=extra,
+            origin=ref, extra=extra,
         )
         self.add("AQUA", section, group="section", caption=caption)
         return section

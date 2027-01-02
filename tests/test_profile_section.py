@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from bearskin.model import MaterialRef, Model, Vertex
+from bearskin.model import MaterialRef, Model, SectionRef, Vertex
 from bearskin.profiles import _CHANNELS, _I_SHAPES
 from bearskin.values import Kw, Raw
 from bearskin.view import scene
@@ -46,11 +46,19 @@ def test_a_designation_is_written_as_type_and_identifiers(profile, written):
 
 @pytest.mark.parametrize("profile", [
     "", "HEA", "200", "HEA two", "RHS 1x2x3x4", "CHS 323,9x10", "AZ 28-700", "HEA 200 $",
+    "HEA 200 x", "L 100 x 50 x", "L 100x50X",
 ])
 def test_a_designation_that_is_not_one_raises_and_takes_no_number(profile):
     model, steel = _model()
     with pytest.raises(ValueError, match="as 'HEA 200'"):
         model.profile_section(profile, material=steel)
+    assert model.profile_section("HEA 200", material=steel).no == 1
+
+
+def test_an_unknown_origin_takes_no_number():
+    model, steel = _model()
+    with pytest.raises(ValueError):
+        model.profile_section("HEA 200", material=steel, origin="middle")
     assert model.profile_section("HEA 200", material=steel).no == 1
 
 
@@ -81,8 +89,14 @@ def test_a_height_is_known_for_the_common_shapes():
         assert model.profile_section(profile, material=steel).height == height
     with pytest.raises(ValueError, match="does not know the height"):
         model.profile_section("UB 305x165x40", material=steel).height
-    assert model.profile_section("HEA 200", material=steel, dtyp="T").height == 190
-    for changed in ({"vd": 300}, {"alph": 90}, {"sym": "Y-Y"}, {"dtyp": "TP"}):
+    same: list[dict[str, Any]] = [
+        {"dtyp": "T"}, {"dtyp": "s"}, {"DTYP": Kw("t")}, {"alph": 0}, {"VD": None}]
+    for extra in same:
+        assert model.profile_section("HEA 200", material=steel, **extra).height == 190
+    others: list[dict[str, Any]] = [
+        {"vd": 300}, {"VD": 300}, {"alph": 90}, {"ALPH": 90}, {"sym": "Y-Y"},
+        {"SYM": "Y-Y"}, {"dtyp": "TP"}, {"DTYP": "TP"}, {"refd": "A"}]
+    for changed in others:
         with pytest.raises(ValueError, match="does not know the height"):
             model.profile_section("HEA 200", material=steel, **changed).height
 
@@ -147,6 +161,28 @@ def test_a_profile_in_a_section_follows_its_stage_and_its_number():
     model.add("AQUA", aqua.sect(no=Raw("#N")), aqua.prof(no=4, **ipe))
     sections = _walk(model.deck()).sections
     assert {no: [stage for stage, _ in parts] for no, parts in sections.items()} == {2: [7]}
+
+
+@pytest.mark.parametrize("record", ["mate", "maso", "sval", "edgb", "scir"])
+def test_a_profile_after_a_record_that_ends_the_section_is_its_own(record):
+    from bearskin.modules import aqua
+    from bearskin.view import _walk
+
+    model, steel = _model()
+    model.profile_section("HEA 200", material=steel)
+    model.add("AQUA", getattr(aqua, record)(9))
+    model.add("AQUA", aqua.prof(no=3, type=Kw("IPE"), z1=300))
+    assert set(_walk(model.deck()).sections) == {1, 3}
+
+
+def test_a_profile_after_a_stage_record_numbers_a_shape():
+    from bearskin.modules import aqua
+
+    model, _ = _model()
+    model.add("AQUA", aqua.sect(no=1), aqua.cs(no=2), aqua.prof(no=3, type=Kw("IPE"), z1=300))
+    model.system("spatial", gravity="-z")
+    model.line(model.point(0), model.point(5), section=SectionRef(3))
+    assert "section 3" in " ".join(str(problem) for problem in model.check())
 
 
 SQUARE = [Vertex(0, 0), Vertex(100, 0), Vertex(100, 100), Vertex(0, 100)]

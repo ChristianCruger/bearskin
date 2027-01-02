@@ -124,11 +124,13 @@ SECTION_RECORDS = frozenset({"SREC", "SECT", "CS", "TVAR", "SPT", "POLY", "VERT"
 
 #: AQUA records that start a different kind of section (not outlined here),
 #: ending any ``SECT`` currently being read.
-OTHER_SECTIONS = frozenset({"SCIT", "TUBE", "SPRO", "SVAR", "QNR", "SCAB", "CABL", "SBOX"})
+OTHER_SECTIONS = frozenset({"SCIT", "TUBE", "SPRO", "SVAR", "QNR", "SCAB", "CABL", "SBOX",
+                            "SVAL", "EDGB", "SCIR"})
 
 #: AQUA records that end any ``SECT`` currently being read without starting a
 #: new section.
-SECTION_ENDS = frozenset({"INTE", "MAT", "CONC", "STEE", "BMAT", "TIMB", "BORE", "NMAT"})
+SECTION_ENDS = frozenset({"INTE", "MAT", "CONC", "STEE", "BMAT", "TIMB", "BORE", "NMAT",
+                          "MATE", "MASO"})
 
 #: Where ``SREC REF`` puts the origin: how far to the right in half widths,
 #: and at which height: the top, the middle of the plate, of the section, or
