@@ -505,8 +505,9 @@ that instruction if nothing is found.
 ### Errors come back as Python objects
 
 SOFiSTiK writes `.error_positions`, one JSON object per line, giving the `.dat`
-line number of every diagnostic. `run()` reads it and falls back to parsing the
-console output if it is missing.
+line number of each diagnostic that has one. `run()` adds those lines to the
+messages of the run protocol, `.prt`. An error with no input line has `line`
+`None` and names its `program`.
 
 ```python
 for message in result.errors:

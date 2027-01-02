@@ -18,6 +18,11 @@ version may change the layer-3 API.
   dimensions, which also give a `profile_section()` its `height`.
 - `model.beam_element(section=...)` is typed to take every section handle.
 
+### Fixed
+
+- `result.messages` has every error of a failed run. One that SOFiSTiK gives
+  no input line for was left out when another message had one.
+
 ## [0.2.1]
 
 ### Added

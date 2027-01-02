@@ -1723,8 +1723,14 @@ a run that did not fail are only in the `.prt` protocol, and `_parse_protocol()`
 reads them from there. Its `input line` is not the `.dat` line (it counts the
 program's listing), and the program blocks it names do not count `+PROG`s,
 because `+apply` runs a second deck's blocks in between. So a message from
-the protocol carries `program` and no line. `_parse_console()` is the last
-fallback. A run with no licence reports neither file nor a numbered error;
+the protocol carries `program` and no line.
+
+**A failed run can leave its error out of `.error_positions`.** The file has
+only the messages with an input line. AQUA's error 10474, about a finished
+section, was in the protocol alone, while a warning of the same run had a
+position. So `_read_messages()` always reads both and pairs the messages.
+
+`_parse_console()` is the last fallback. A run with no licence reports neither file nor a numbered error;
 `_licence_problem()` turns that into error 0.
 
 Tests that need a real installation are gated on `find_sofistik()` succeeding
