@@ -1357,6 +1357,32 @@ def support_face(value: SupportFace | Any) -> Any:
     return _keyword(value, _SUPPORT_FACE, "support face")
 
 
+#: ``PROF REF`` of AQUA: the point of a rolled shape at the section's origin.
+#: Condensed from ``aqua_1.pdf`` 3.46.
+_PROFILE_ORIGIN = {
+    "centroid": "C",
+    "shear_center": "SC",
+    "top": "Z-",
+    "bottom": "Z+",
+}
+
+ProfileOrigin = Literal["centroid", "shear_center", "top", "bottom"]
+
+
+def profile_origin(value: ProfileOrigin | Any) -> Any:
+    """Encode where a rolled shape sits on the section's origin: ``PROF REF``.
+
+    ``"centroid"`` (``C``) and ``"shear_center"`` (``SC``) are points of the
+    shape. ``"top"`` (``Z-``) and ``"bottom"`` (``Z+``) are the middle of the
+    upper and the lower edge: on an angle, the end of the standing leg and
+    the whole of the lying one. The corners and the sides
+    are not named here; write them as ``Kw("Y-Z-")``.
+
+    Manual: ``aqua_1.pdf`` 3.46.
+    """
+    return _keyword(value, _PROFILE_ORIGIN, "profile origin")
+
+
 #: ``SREC RTYP`` of AQUA: where the bars of a rectangular section go.
 #: Condensed from ``aqua_1.pdf`` 3.31.
 _REINFORCEMENT_LAYOUT = {

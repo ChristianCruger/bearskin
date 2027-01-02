@@ -8,7 +8,8 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, Mapping, Sequence, TypeAlias, Union
 
-from ..settings import limit_state, reinforcement_layout
+from ..profiles import profile as rolled_shape
+from ..settings import limit_state, profile_origin, reinforcement_layout
 from ..values import Formula, Kw, Q, Raw, Str, _Arithmetic
 from ._bindings import _bare, aqua
 from .core import ModelCore, _millimetres, _quantity
@@ -16,7 +17,7 @@ from .handles import MaterialRef, SectionRef
 
 if TYPE_CHECKING:
     from ..emit import Node
-    from ..settings import LimitState, ReinforcementLayout
+    from ..settings import LimitState, ProfileOrigin, ReinforcementLayout
     from ..values import Keyword, Number
     from .stages import Stage
 
@@ -99,6 +100,90 @@ class Section:
             params["az"] = Q(0, "o/o")
         params.update(self.extra)
         return [aqua.srec(no=self.ref, **params)]
+
+
+#: ``HEA 200``, ``L 100x50x8``, ``HE 300 M``: a shape type and its identifiers.
+_PROFILE = re.compile(r"([A-Za-z][A-Za-z_]*)\s*(\d.*)")
+#: The separator between two sizes, as in ``100x50``.
+_TIMES = re.compile(r"(?<=\d)\s*[xX×]\s*(?=\d)")
+_IDENTIFIER = re.compile(r"(\d+(?:\.\d+)?)|[A-Za-z]+")
+
+
+def _profile_designation(profile: str) -> dict[str, Any]:
+    """``TYPE`` and ``Z1`` to ``Z3`` from a designation.
+
+    Only its form is checked. Which shapes exist is in AQUA's tables, and
+    AQUA lists the ones it has when it does not know a size.
+    """
+    match = _PROFILE.fullmatch(profile.strip())
+    if match is not None:
+        kind, sizes = match.groups()
+        words = _TIMES.sub(" ", sizes).split()
+        if len(words) <= 3 and all(_IDENTIFIER.fullmatch(word) for word in words):
+            sizes_written = (
+                _number_text(word) if word[0].isdigit() else Kw(word) for word in words
+            )
+            return {"type": Kw(kind), **dict(zip(("z1", "z2", "z3"), sizes_written))}
+    raise ValueError(
+        f"profile is a shape and up to three sizes, as 'HEA 200', "
+        f"'L 100x50x8' or 'CHS 323.9x10', not {profile!r}; write any other "
+        f"with model.add('AQUA', aqua.prof(...))"
+    )
+
+
+@dataclass
+class ProfileSection:
+    """A rolled steel shape from AQUA's tables: ``PROF``, in a ``SECT``.
+
+    The same kind of handle as :class:`Section`.
+    """
+
+    ref: SectionRef
+    profile: str
+    material: MaterialRef
+    origin: Any = None  # REF, already encoded
+    extra: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def no(self) -> int:
+        return self.ref.no
+
+    def render(self) -> str:
+        return str(self.ref.no)
+
+    def __int__(self) -> int:
+        return self.ref.no
+
+    @property
+    def height(self) -> float:
+        """Overall height in millimetres, by :mod:`bearskin.profiles`.
+
+        It raises for a shape that module does not know, whose dimensions are
+        in SOFiSTiK's tables alone, and for one that extra turns, mirrors,
+        halves or gives other dimensions.
+        """
+        sizes = [size.text if isinstance(size, Kw) else size
+                 for size in _profile_designation(self.profile).values()]
+        shape = rolled_shape(*sizes)
+        changed = any(
+            key.startswith("v") or key in ("alph", "sym")
+            or (key == "dtyp" and getattr(value, "text", value) not in ("S", "T"))
+            for key, value in self.extra.items() if value is not None
+        )
+        if shape is None or changed:
+            raise ValueError(
+                f"section {self.ref.no}: bearskin does not know the height of "
+                f"{self.profile!r}"
+            )
+        return shape.height
+
+    def nodes(self) -> list[Node]:
+        # A PROF after a SECT is one of its shapes, whatever its number, so a
+        # profile without a SECT of its own joins the polygon section above.
+        return [aqua.sect(no=self.ref, mno=self.material), aqua.prof(
+            no=self.ref, **_profile_designation(self.profile), _indent=1,
+            mno=self.material, ref=self.origin, **self.extra,
+        )]
 
 
 @dataclass(frozen=True)
@@ -2034,6 +2119,62 @@ class Materials(ModelCore):
             flange_width=flange_width, flange_height=flange_height,
             layout=reinforcement_layout(layout, design_side_bars=design_side_bars),
             shear_deformation=shear_deformation, extra=extra,
+        )
+        self.add("AQUA", section, group="section", caption=caption)
+        return section
+
+    def profile_section(
+        self,
+        profile: str,
+        *,
+        material: MaterialRef,
+        origin: "ProfileOrigin | Keyword | None" = "centroid",
+        no: int | None = None,
+        caption: str | None = "Cross Section",
+        **extra: Any,
+    ) -> ProfileSection:
+        """Define a rolled steel section by its designation: ``PROF``.
+
+        profile (``TYPE``, ``Z1`` to ``Z3``)
+            The shape and its sizes, as the tables print them::
+
+                s355 = model.steel(grade="S355")
+                model.profile_section("HEA 200", material=s355)
+                model.profile_section("UPE 200", material=s355)
+                model.profile_section("L 100x50x8", material=s355)
+                model.profile_section("RHS 200x100x10", material=s355)
+                model.profile_section("CHS 1500x30", material=s355)
+
+            An I-shape, a channel or a tee must be in AQUA's table, and AQUA
+            lists the sizes it has when it is not. A tube (``CHS``, ``RHS``)
+            may have any size. The types are listed in the manual.
+        origin (``REF``)
+            The point of the shape at the section's origin, which a structural
+            line carries on its axis: ``"centroid"``, ``"shear_center"``,
+            ``"top"`` or ``"bottom"``. See
+            :func:`~bearskin.settings.profile_origin`. ``None`` leaves it to
+            AQUA, which takes the back of a channel, the corner of an angle
+            and the top of a tee: a ``UPE 200`` is then 26 mm off its axis.
+
+        To turn the shape, turn the beam -- ``model.line(..., drot=90)`` --
+        and not the section with ``ALPH``, which the manual warns can make the
+        interaction checks of the design codes invalid.
+
+        extra covers the rest of PROF, such as ``dtyp="T"`` for a thin-walled
+        section, or the dimensions of a shape outside the tables (``vd=``,
+        ``vb=``, ``vs=``, ``vt=``).
+
+        The handle has a ``height`` and the viewer draws the outline for the
+        shapes :mod:`bearskin.profiles` knows: ``HEA``, ``HEB``, ``HEM``,
+        ``IPE``, ``UPE``, angles, tubes and bars. Any other still runs, as a
+        plain line in the viewer.
+
+        Manual: ``aqua_1.pdf`` 3.46.
+        """
+        _profile_designation(profile)  # before a number is taken
+        section = ProfileSection(
+            SectionRef(self.ids.take("section", no)), profile, material,
+            origin=profile_origin(origin), extra=extra,
         )
         self.add("AQUA", section, group="section", caption=caption)
         return section

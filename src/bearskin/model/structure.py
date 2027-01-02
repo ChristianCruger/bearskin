@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     )
     from ..values import Keyword, Number
     from .handles import MaterialRef, SectionRef
-    from .materials import PolygonSection, Section
+    from .materials import PolygonSection, ProfileSection, Section
 
 
 # --------------------------------------------------------------------------
@@ -1088,7 +1088,7 @@ class Structure(ModelCore):
         start: PointRef,
         end: PointRef,
         *,
-        section: "Section | PolygonSection | SectionRef | int | None" = None,
+        section: "Section | PolygonSection | ProfileSection | SectionRef | int | None" = None,
         group: int | GroupRef | None = None,
         fix: Support | None = None,
         release_start: Release | None = None,
@@ -1110,9 +1110,9 @@ class Structure(ModelCore):
         that only bounds a structural area or only holds a support wants
         neither. A section layer 3 does not write is given by its number::
 
-            hea = SectionRef(model.ids.take("section"))
-            model.add("AQUA", aqua.prof(hea, Kw("HEA"), 200, mno=s355))
-            model.line(a, b, section=hea)
+            pile = SectionRef(model.ids.take("section"))
+            model.add("AQUA", aqua.scit(pile, d=900, mno=c30, mrf=b500))
+            model.line(a, b, section=pile)
 
         fix (``FIX``)
             The support condition along the whole line: ``"pinned"``, or the
@@ -1205,7 +1205,7 @@ class Structure(ModelCore):
         points: Sequence[PointRef],
         *,
         closed: bool = False,
-        section: "Section | PolygonSection | SectionRef | int | None" = None,
+        section: "Section | PolygonSection | ProfileSection | SectionRef | int | None" = None,
         group: int | GroupRef | None = None,
         fix: Support | None = None,
         divisions: int | None = None,

@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "examples"))
 
 from bearskin.emit import Deck, Record  # noqa: E402
-from bearskin.model import Model, SectionRef  # noqa: E402
+from bearskin.model import Model  # noqa: E402
 from bearskin.modules import aqua  # noqa: E402
 from bearskin.run import (  # noqa: E402
     ENV_VAR,
@@ -346,8 +346,7 @@ def _hea_cantilever(factor: float = 1.0) -> Model:
     model = Model(header="Br\u00fccke")
     model.code("EN", "199X-200X")
     steel = model.steel(grade="S355")
-    hea = SectionRef(model.ids.take("section"))
-    model.add("AQUA", aqua.prof(hea, Kw("HEA"), 200, mno=steel))
+    hea = model.profile_section("HEA 200", material=steel)
     model.system("spatial", gravity="-z")
     model.line(model.point(0, fix="fixed"), model.point(5), section=hea)
     model.load_case(
@@ -360,7 +359,7 @@ def _hea_cantilever(factor: float = 1.0) -> Model:
 @needs_sofistik
 @pytest.mark.parametrize("sps", _glob_installs(), ids=lambda path: path.parent.name[-4:])
 def test_a_rolled_profile_runs_in_every_installed_release(tmp_path, sps):
-    """A section by layer 2, a title outside ASCII, and a run that then fails."""
+    """A rolled section, a title outside ASCII, and a run that then fails."""
     dat = tmp_path / "hea.dat"
     result = _hea_cantilever().run(dat, sofistik=sps, echo=False, timeout=300)
     assert result.ok, result.summary()

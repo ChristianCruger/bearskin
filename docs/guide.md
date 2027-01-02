@@ -98,7 +98,8 @@ python -m bearskin.view my_model.py --summary # headless geometry, load, and che
 - `model.material_law(...)`, `model.material_curves(...)`, `model.stress_strain(...)` — nonlinear constitutive laws (`SSLA`, `MEXT`, `SLAW`, Mohr/Lade/fibre concrete)
 - `model.section(...)` — rectangular / T-beam section (`SREC`) with `RebarLayer`
 - `model.polygon_section(...)` — general / hollow / varying master section (`SECT`, `POLY`, `VERT`, `CIRC`, `SectionVariable`, `ShearCut`, `LineBars`, `CircleBars`, `PerimeterBars`, `Bar`, `NonEffective`). `later_parts=[SectionPart(stage, outline, material)]` casts the rest of the section later (`CS`): a flange on a web, a slab on a precast girder. It stays one beam element; `stages.groups(in_situ=...)` puts the wet weight on the earlier part. See `examples/composite_beam.py`
-- Rolled profiles, tubes and other sections have no method: write the record with `model.add("AQUA", aqua.prof(hea, Kw("HEA"), 200, mno=steel))`, where `hea = SectionRef(model.ids.take("section"))`, and pass `section=hea` to `model.line`
+- `model.profile_section("HEA 200", material=s355)` — rolled steel shape or tube by its designation (`PROF`): `"UPE 200"`, `"L 100x50x8"`, `"RHS 200x100x10"`, `"CHS 1500x30"`. `origin="top"` hangs it under its axis; the default is the centroid
+- Circular concrete and other sections have no method: write the record with `model.add("AQUA", aqua.scit(pile, d=900, mno=c30, mrf=b500))`, where `pile = SectionRef(model.ids.take("section"))`, and pass `section=pile` to `model.line`
 
 ### Structural geometry (`SOFiMSHC`)
 - `model.system(kind, gravity=..., group_divisor=...)` — the one system of every model, structural geometry or elements (`SYST`, in the block that needs it). `CTRL MESH` is derived from the geometry; `model.sofimshc.control(meshing=...)` overrides it

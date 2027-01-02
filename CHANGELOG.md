@@ -7,6 +7,17 @@ version may change the layer-3 API.
 
 ## [Unreleased]
 
+### Added
+
+- `model.profile_section("HEA 200", material=s355)` writes a rolled steel
+  shape or a tube (`PROF`) from its designation. It sits on its centroid
+  unless `origin=` says otherwise; AQUA's own default puts a channel, an
+  angle or a tee off the axis.
+- The viewer draws the outline of the common European profiles, tubes, angles
+  and bars, and names a profile it cannot draw. `bearskin.profiles` has their
+  dimensions, which also give a `profile_section()` its `height`.
+- `model.beam_element(section=...)` is typed to take every section handle.
+
 ## [0.2.1]
 
 ### Added

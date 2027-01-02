@@ -547,11 +547,16 @@ it found and did not do:
   bars the comments name (7 bars of 28 mm over 0.112 m2 is 384, not 402
   cm2/m2). A helper that turns bars and a band into cm2/m2 would make the
   table readable, at the price of not matching the original's numbers.
-- **Circular sections (`SCIT`) and rolled profiles (`PROF`)** have no layer-3
-  method. The original declares three circles and uses none. `line(section=)`
-  takes the number of a section written through layer 2, so a steel frame can
-  be built; a method would give the names and the outline in the viewer.
-  Among the decks SOFiSTiK 2027 ships, 98 write `SCIT` and 70 `PROF`.
+- **Circular sections (`SCIT`)** have no layer-3 method. The original declares
+  three circles and uses none. `line(section=)` takes the number of a section
+  written through layer 2. It is a concrete or timber section: the manual
+  sends steel tubes to `PROF`, which is `model.profile_section()`. Among the
+  decks SOFiSTiK 2027 ships, 98 write `SCIT`.
+- **Steel beyond a single rolled shape.** Open after `profile_section()`:
+  welded plate sections (`PLAT`, `WELD`) and several shapes in one `SECT`.
+  `bearskin.profiles` holds the published sizes of `HEA`, `HEB`, `HEM`, `IPE`
+  and `UPE` for the viewer; other series are drawn as a plain line until a
+  model wants one.
 
 ## 17. Slices through solids
 
