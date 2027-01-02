@@ -120,7 +120,7 @@ SETTINGS = frozenset({"HEAD", "CTRL", "ECHO", "END", "PAGE", "UNIT", "NORM", "AC
 #: The AQUA records that shape a section's outline. The rest of a section --
 #: materials, bars, cuts, non-effective zones -- has no outline to draw.
 SECTION_RECORDS = frozenset({"SREC", "SECT", "CS", "TVAR", "SPT", "POLY", "VERT", "CIRC",
-                             "PROF"})
+                             "PROF", "PLAT", "PANE"})
 
 #: AQUA records that start a different kind of section (not outlined here),
 #: ending any ``SECT`` currently being read.
@@ -801,6 +801,7 @@ def _walk(deck: Deck) -> "_Walk":
             if isinstance(node, Record):
                 walk.record(module, node, dict(_params(node, spec)))
         walk._finalize_free_area()
+        walk._end_section()
     return walk
 
 
@@ -845,6 +846,9 @@ class _Walk:
         self.section_stage = 1
         self.shape: Shape | None = None
         self.polygon: list[Spot] | None = None
+        #: The PLAT records of the open SECT, as rectangles: y from and to,
+        #: z from and to. Drawn when the section ends.
+        self.plates: list[tuple[float, float, float, float]] = []
         #: Why a section has no outline. Counted only when a line or a beam
         #: needs it.
         self.unread_sections: dict[int, str] = {}
@@ -1263,6 +1267,16 @@ class _Walk:
     # -- cross sections -----------------------------------------------------
 
     def _end_section(self) -> None:
+        if self.plates and self.shape is not None:
+            assert self.section is not None
+            try:
+                if len(self.sections[self.section]) > 1 or self.section_stage != 1 or (
+                        self.shape.outer or self.shape.holes or self.shape.circles):
+                    raise Unresolved("plates beside another shape, or in stages")
+                self.shape.outer = [Spot(y, z) for y, z in stacked(self.plates)]
+            except Unresolved as why:
+                self._section_unread(str(why))
+        self.plates = []
         self.section = None
         self.in_sect = False
         self.section_stage = 1
@@ -1437,6 +1451,29 @@ class _Walk:
             shape.holes.append([replace(s, y=s.y - y0, z=s.z - z0) for s in hole])
         if not self.in_sect:
             self.shape = None  # the record is the whole section
+
+    def _section_plat(self, params: dict[str | None, Any]) -> None:
+        """A plate of a welded section, along y or along z."""
+        if self.shape is None:
+            return
+        if any(params.get(key) is None for key in ("YB", "ZB", "YE", "ZE", "T")) or any(
+                params.get(key) is not None for key in PLATE_PLACING):
+            raise Unresolved("a PLAT curved, or placed from another point")
+        ends = [_section_number(params[key]) for key in ("YB", "ZB", "YE", "ZE", "T")]
+        if not all(isinstance(value, float) for value in ends):
+            raise Unresolved("a PLAT with a formula")
+        ya, za, ye, ze, t = ends
+        half = abs(t) / 2
+        if abs(za - ze) < 1e-6:
+            self.plates.append((min(ya, ye), max(ya, ye), za - half, za + half))
+        elif abs(ya - ye) < 1e-6:
+            self.plates.append((ya - half, ya + half, min(za, ze), max(za, ze)))
+        else:
+            raise Unresolved("a PLAT at a slope")
+
+    def _section_pane(self, params: dict[str | None, Any]) -> None:
+        if self.shape is not None:
+            raise Unresolved("a PANE")
 
     def _section_unread(self, why: str) -> None:
         """Give up on the outline of the current section."""
@@ -2866,6 +2903,40 @@ def _radius(value: Any) -> float | None:
 
 #: Sides of the polygon a circular hole is drawn as.
 CIRCLE_SIDES = 24
+
+#: PLAT parameters that bend it or measure it from another point.
+PLATE_PLACING = ("R", "PHI", "REFA", "RFDA", "RFSA", "REFE", "RFDE", "RFSE")
+
+
+def stacked(plates: list[tuple[float, float, float, float]]) -> list[tuple[float, float]]:
+    """The one outline round rectangles of y and z that stand on each other.
+
+    Each level has to be in one piece, as in an I, a T or a flat. A box is not,
+    and raises.
+    """
+    levels: list[float] = []
+    for level in sorted(z for _, _, a, b in plates for z in (a, b)):
+        if not levels or level - levels[-1] > 1e-3:
+            levels.append(level)
+    right: list[tuple[float, float]] = []
+    left: list[tuple[float, float]] = []
+    for top, bottom in zip(levels, levels[1:]):
+        middle = (top + bottom) / 2
+        spans = sorted((a, b) for a, b, upper, lower in plates if upper < middle < lower)
+        if not spans:
+            raise Unresolved("plates with a gap between them")
+        start, end = spans[0]
+        for a, b in spans[1:]:
+            if a > end + 1e-3:
+                raise Unresolved("plates side by side")
+            end = max(end, b)
+        for side, y in ((right, end), (left, start)):
+            if side and abs(side[-1][0] - y) < 1e-6:
+                side[-1] = (y, bottom)
+            else:
+                side += [(y, top), (y, bottom)]
+    return right + left[::-1]
+
 
 #: PROF parameters that give it another shape or place than its designation.
 PROFILE_CHANGES = ("VD", "VB", "VS", "VT", "VR1", "VR2", "VB2", "VT2",

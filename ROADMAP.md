@@ -552,8 +552,10 @@ it found and did not do:
   written through layer 2. It is a concrete or timber section: the manual
   sends steel tubes to `PROF`, which is `model.profile_section()`. Among the
   decks SOFiSTiK 2027 ships, 98 write `SCIT`.
-- **Steel beyond a single rolled shape.** Open after `profile_section()`:
-  welded plate sections (`PLAT`, `WELD`) and several shapes in one `SECT`.
+- **Steel beyond a single shape.** `profile_section()` and `plate_girder()`
+  are built. Open: box girders, stiffeners, a girder whose depth varies along
+  an axis, a concrete slab on a steel girder (`CS`, with a `WELD` for the
+  studs), and several shapes in one `SECT`.
   `bearskin.profiles` holds the published sizes of `HEA`, `HEB`, `HEM`, `IPE`
   and `UPE` for the viewer; other series are drawn as a plain line until a
   model wants one.

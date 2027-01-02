@@ -76,7 +76,7 @@ Always follow this loop so mistakes are caught in milliseconds instead of after 
 - **3D beam twist:** In a 3D frame/beam, restrain `"rx"` on at least one support (e.g. `fix=["ux", "uy", "uz", "rx"]` on the first support, `["uy", "uz"]` on others) or ASE will fail with a rigid-body mechanism.
 - **Load positions:** Pass `Point(x, y, z)` to `start=`/`end=`/`at=`, never bare numbers. A free line load between two structural points takes the handles: `case.line_load(kind="global_x", value=12, start=p1, end=p2)`.
 - **Materials:** `model.concrete(grade="C30/37")`, `model.steel(grade="B500B")` / `"S355"`. Stresses in `Lade`/`Mohr` are N/mm², like `material()`; use `Q(10, "kPa")` for a soil's cohesion.
-- **Steel sections:** `model.profile_section("HEA 200", material=s355)`, also for tubes (`"CHS 323.9x10"`). Turn a profile with the beam (`model.line(..., drot=90)`), not with the section.
+- **Steel sections:** `model.profile_section("HEA 200", material=s355)`, also for tubes (`"CHS 323.9x10"`). `model.plate_girder(height=1200, web=12, top_flange=(300, 20), weld=5, material=s355)` is a welded I-girder; prefer it to `PLAT` records, which AQUA joins only at their ends. Turn a profile with the beam (`model.line(..., drot=90)`), not with the section.
 - **A load case of no action:** `model.load_case(title="Unit axial", no=1)`. The stages of a post-tensioned bridge compute its prestress, so the tendon's load case is one of these.
 - **Settings facades first:** Prefer `model.beam.control(...)`, `model.sofimshc.control(...)`, `model.ase.control(...)`, `model.bemess.control(...)`, etc. over raw `CTRL` records.
 - **When dropping to Layer 2 (`model.add` or `**extra`):**

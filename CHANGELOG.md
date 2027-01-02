@@ -13,6 +13,11 @@ version may change the layer-3 API.
   shape or a tube (`PROF`) from its designation. It sits on its centroid
   unless `origin=` says otherwise; AQUA's own default puts a channel, an
   angle or a tee off the axis.
+- `model.plate_girder(...)` writes a welded I-girder from its height, web,
+  flanges and weld throat (`PLAT`, `WELD`), so that AQUA connects the plates,
+  classes the web and finds the stress in the welds.
+- The viewer draws a section of plates that stand on each other, as an I or a
+  T, and names what stops it from drawing another.
 - The viewer draws the outline of the common European profiles, tubes, angles
   and bars, and names a profile it cannot draw. `bearskin.profiles` has their
   dimensions, which also give a `profile_section()` its `height`.
