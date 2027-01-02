@@ -145,7 +145,37 @@ def test_the_protocol_is_read_when_there_is_no_positions_file(tmp_path):
     assert len(_read_messages(positions, "", dat)) == 4
 
     positions.write_text("\ufeff" + POSITIONS, encoding="utf-8")
+    # The error is in both files and counted once, with its .dat line.
+    messages = _read_messages(positions, "", dat)
+    assert [(m.number, m.line) for m in messages] == [
+        (2055, None), (68, None), (15, None), (12110, 18), (9, 20)]
+
+    dat.with_suffix(".prt").unlink()
     assert [m.number for m in _read_messages(positions, "", dat)] == [12110, 9]
+
+
+def test_an_error_without_an_input_line_is_not_lost(tmp_path):
+    """SOFiSTiK gives a position to the warning and none to the error."""
+    dat = tmp_path / "tube.dat"
+    dat.with_suffix(".prt").write_text("""\
+   *** Start: Program aqua :  Sections
+   +++++ error no. 10474 in program aqustopo
+   Section  1: Dimension of  99999 mm
+   exceed the permissible maximum thickness
+   +++++ warning no.   137 in program AQTOVA
+   Section  1: Very short strokes in polygon
+   +++++ warning no.   137 in program AQTOVA
+   Section  2: Very short strokes in polygon
+   TIME NEEDED         5 SECONDS, TOTAL         5 SECONDS
+""", encoding="cp1252")
+    positions = dat.with_suffix(".error_positions")
+    positions.write_text(
+        '{"errornumber":137,"line":12,"isError":false,"position":{"filename":"tube.dat",'
+        '"line":10,"text":"Section  2: Very short strokes in polygon"}}\n', encoding="utf-8")
+    messages = _read_messages(positions, "", dat)
+    assert [(m.number, m.is_error, m.line) for m in messages] == [
+        (10474, True, None), (137, False, None), (137, False, 10)]
+    assert messages[0].program == "aqua : Sections"
 
 
 def test_a_missing_licence_is_an_error_and_says_so():
@@ -330,6 +360,17 @@ def test_a_broken_deck_reports_the_error_against_its_python_source(tmp_path):
     assert not result.ok
     assert result.errors
     assert result.errors[0].source == "make_section() in library.py"
+
+
+@needs_sofistik
+def test_a_failed_run_names_an_error_without_an_input_line(tmp_path):
+    model = Model()
+    model.code("EN", "199X-200X")
+    # AQUA does not take VD for a tube, and reports it for the finished section.
+    model.profile_section("CHS 200x10", material=model.steel(grade="S355"), vd=300)
+    result = model.run(tmp_path / "tube.dat", echo=False, timeout=300)
+    assert not result.ok
+    assert [m.number for m in result.errors] == [10474]
 
 
 @needs_sofistik
